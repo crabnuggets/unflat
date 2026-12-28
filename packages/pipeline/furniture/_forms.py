@@ -144,6 +144,29 @@ def dome(outline, height, name, material, at, edge=30, puff=12, grain="x", steps
     return place(skin(name, loops, material, grain=grain, angle=60), at)
 
 
+def flow(profile, gap):
+    """Turn a rough (radius, height) profile into a smooth curve through the same points.
+
+    Points set close together still make a crisp corner, such as a foot or a lip. `gap` is the
+    longest step in mm.
+    """
+    out = [profile[0]]
+    for i, (b, c) in enumerate(zip(profile, profile[1:])):
+        run = math.dist(b, c)
+        steps = max(1, math.ceil(run / gap)) if min(b[0], c[0]) > 0 else 1
+        a = profile[i - 1] if i else b
+        d = profile[i + 2] if i + 2 < len(profile) else c
+        # Slopes are scaled to this step's length, so uneven spacing cannot overshoot.
+        into = [(c[k] - a[k]) / (math.dist(a, b) + run) * run for k in (0, 1)]
+        away = [(d[k] - b[k]) / (run + math.dist(c, d)) * run for k in (0, 1)]
+        for n in range(1, steps + 1):
+            t = n / steps
+            h1, h2 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t
+            h3, h4 = 1 - h1, t**3 - t**2
+            out.append(tuple(max(0, h1 * b[k] + h2 * into[k] + h3 * c[k] + h4 * away[k]) for k in (0, 1)))
+    return out
+
+
 def stretch(objects, low, high):
     """Scale parts about the origin so they reach exactly from `low` to `high` in mm.
 
