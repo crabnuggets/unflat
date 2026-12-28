@@ -74,3 +74,7 @@ Pascal's local tools need Node.js 22.23.4+ (22.x), 24.22.1+ (24.x) or 26.12.1+.
 ## Accuracy
 
 The floor plan is a starting point. Measure the flat after key collection before ordering carpentry or anything with a tight fit.
+
+## License
+
+The code is released under the [MIT License](LICENSE). Third-party packages and 3D models keep their own licences.
