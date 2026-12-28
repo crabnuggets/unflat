@@ -1,0 +1,502 @@
+import { type AnyNode, type AnyNodeId, emitter, type NodeEvent, sceneRegistry, useLiveNodeOverrides, useScene } from '@pascal-app/core'
+import {
+  LiveWalkthroughController,
+  resolveMaterialRef,
+  SceneEnvironment,
+  solarClockInstant,
+  solarPosition,
+  useViewer,
+  Viewer,
+} from '@pascal-app/viewer'
+import { OrbitControls } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
+import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BufferAttribute, BufferGeometry, type DirectionalLight, type Material, type PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from 'three'
+import { bounds, metres } from '../model/geometry.ts'
+import { baseHeight, footprint, itemOf, place, settle, standingOn } from '../model/layout.ts'
+import type { Design, Flat, Point, Spot } from '../model/schema.ts'
+import { indoors, type Standing } from '../model/standing.ts'
+import { moveSpot, select, setView, useStore, type View, walkIn } from '../state/store.ts'
+import { useShown } from '../state/use-shown.ts'
+import { roomOfNode, sceneMaterials, spotNodeId, spotOfNode } from './build-scene.ts'
+import { Annotations } from './annotations.tsx'
+import { Camera } from './capture.tsx'
+import { youAreHere } from './marker.ts'
+import { FloorAbove, Outside } from './outside.tsx'
+import { PlanWalls } from './plan-walls.tsx'
+import { reveals, triangles } from './reveals.ts'
+import { syncScene } from './sync.ts'
+import { Tape } from './tape.tsx'
+
+type Controls = ComponentRef<typeof OrbitControls>
+
+export function Stage({ onReady }: { onReady: () => void }) {
+  const view = useStore((s) => s.view)
+  const flat = useStore((s) => s.flat)!
+  // From above, with no ceilings, blue sky light would tint every floor. The studio look is kinder to colours.
+  const daylight = view === 'walk'
+  const shown = useShown()!
+  const selection = useStore((s) => s.selection)
+  const dragging = useStore((s) => s.dragged !== null)
+  const items = useStore((s) => s.items)
+
+  // From straight above, fans and lights cover what is under them.
+  const design = useMemo(() => {
+    if (view !== 'plan') return shown
+    const covers = (s: Spot) => itemOf(s, items)?.mount === 'ceiling' && s.id !== selection?.id
+    return { ...shown, spots: shown.spots.map((s) => (covers(s) ? { ...s, hidden: true } : s)) }
+  }, [shown, view, items, selection?.id])
+
+  // A dragged piece is moved directly, and written to the scene once it is dropped.
+  const first = useRef(true)
+  if (first.current) {
+    first.current = false
+    syncScene(flat, design, items)
+    const viewer = useViewer.getState()
+    viewer.setSelection({ buildingId: 'building_flat' as never, levelId: 'level_flat' as never, selectedIds: [] })
+    viewer.setShading('rendered')
+    viewer.setTextures(true)
+    viewer.setShowZones(false)
+    viewer.setShowGrid(false)
+    viewer.setWalkthroughMode(false)
+    viewer.setWallMode('up')
+  }
+  useEffect(() => {
+    if (!dragging) syncScene(flat, design, items)
+  }, [flat, design, items, dragging])
+
+  const clock = useStore((s) => s.minutes)
+  // Pascal counts from solar midnight. Singapore's clocks run about an hour ahead of the sun.
+  const minutes = clock - (8 * 60 - flat.site.longitude * 4)
+  useEffect(() => useViewer.getState().setTimeOfDayMinutes(minutes), [minutes])
+
+  return (
+    <Viewer
+      selectionManager="custom"
+      daylight={daylight}
+      onSceneReadyChange={(ready) => ready && onReady()}
+    >
+      {view === 'walk' ? <Walk flat={flat} design={design} /> : <Orbit flat={flat} view={view} />}
+      <Reveals flat={flat} design={design} />
+      <SceneEnvironment />
+      {view === 'plan' && <PlanWalls flat={flat} />}
+      {daylight && <Outside flat={flat} />}
+      {daylight && <FloorAbove flat={flat} />}
+      {daylight && <Fill flat={flat} minutes={minutes} />}
+      <Picking />
+      <Tape />
+      <Annotations />
+      <Camera />
+    </Viewer>
+  )
+}
+
+/**
+ * A weak light that shines where you look. Pascal's indoor light barely reaches the wall around a
+ * window, so without this white walls and curtains there look dark grey. It fades with the sun,
+ * and shines down at an angle so that screens and mirrors do not reflect it back at you.
+ */
+function Fill({ flat, minutes }: { flat: Flat; minutes: number }) {
+  const light = useRef<DirectionalLight>(null)
+  const strength = useMemo(() => {
+    const { latitude, longitude } = flat.site
+    const { elevation } = solarPosition(solarClockInstant(new Date(), longitude, minutes), latitude, longitude)
+    return 0.4 * Math.min(1, Math.max(0, elevation / 25))
+  }, [flat, minutes])
+  useFrame(({ camera }) => {
+    if (!light.current) return
+    const { position, target } = light.current
+    target.position.copy(camera.position).add(camera.getWorldDirection(new Vector3()).setY(0).normalize())
+    target.updateMatrixWorld()
+    position.copy(camera.position).y += 1.2
+  })
+  return <directionalLight ref={light} intensity={strength} />
+}
+
+/** The part of the flat to frame: the selected room, everything, or if asked the surroundings of the selected piece. */
+function framed(flat: Flat, closeUp: boolean) {
+  const { selection, design, items } = useStore.getState()
+  const room = selection?.kind === 'room' ? flat.rooms.find((r) => r.id === selection.id) : null
+  if (room) return bounds(room.polygon)
+  const spot = closeUp && selection?.kind === 'spot' ? design?.spots.find((s) => s.id === selection.id) : null
+  const item = spot && itemOf(spot, items)
+  if (!spot || !item) return bounds(flat.rooms.flatMap((r) => r.polygon))
+  const box = bounds(footprint(spot, item))
+  const around = 1400
+  return { left: box.left - around, right: box.right + around, top: box.top - around, bottom: box.bottom + around }
+}
+
+const CORNER_VIEW = new Vector3(0.1, 0.86, 0.5).normalize()
+/** Closer in, the front walls hide more of the room, so look down more steeply. */
+const CLOSE_VIEW = new Vector3(0.08, 0.92, 0.36).normalize()
+
+/** Where to put a perspective camera so that a box just fills the picture. */
+function fitted(box: ReturnType<typeof bounds>, way: Vector3, height: number, fov: number, aspect: number) {
+  const right = new Vector3(0, 1, 0).cross(way).normalize()
+  const up = way.clone().cross(right)
+  const tall = Math.tan((fov * Math.PI) / 360) * 0.86
+  const wide = tall * aspect
+  const corners = [box.left, box.right].flatMap((x) =>
+    [box.top, box.bottom].flatMap((z) => [0, height].map((y) => new Vector3(metres(x), y, metres(z)))),
+  )
+  const aim = new Vector3(metres(box.left + box.right) / 2, 0, metres(box.top + box.bottom) / 2)
+  let away = 10
+  // Perspective makes the near side bigger, so settle on the distance and the middle in a few steps.
+  for (let i = 0; i < 12; i++) {
+    const seen = corners.map((c) => {
+      const to = c.clone().sub(aim)
+      const depth = Math.max(0.5, away - to.dot(way))
+      return [to.dot(right) / depth / wide, to.dot(up) / depth / tall] as const
+    })
+    const [x0, x1] = [Math.min(...seen.map((s) => s[0])), Math.max(...seen.map((s) => s[0]))]
+    const [y0, y1] = [Math.min(...seen.map((s) => s[1])), Math.max(...seen.map((s) => s[1]))]
+    aim.addScaledVector(right, ((x0 + x1) / 2) * wide * away * 0.8).addScaledVector(up, ((y0 + y1) / 2) * tall * away * 0.8)
+    away = Math.max(3, away * Math.max((x1 - x0) / 2, (y1 - y0) / 2))
+  }
+  return { aim, from: aim.clone().addScaledVector(way, away) }
+}
+
+/** Moves the camera to frame the whole flat, a room or a piece, from above or from a corner. */
+function Orbit({ flat, view }: { flat: Flat; view: View }) {
+  const controls = useRef<Controls>(null)
+  const { camera, size, invalidate } = useThree()
+  const focus = useStore((s) => s.focus)
+  const plan = view === 'plan'
+  const flight = useRef<{ from: Vector3; to: Vector3; aim: Vector3; aimTo: Vector3; zoom: number; zoomTo: number; t: number } | null>(null)
+  const last = useRef({ camera: null as typeof camera | null, focus })
+  /** Whether the user has moved the view since it was last framed. */
+  const moved = useRef(false)
+  const target = useRef<ReturnType<typeof bounds> | null>(null)
+
+  useLayoutEffect(() => {
+    const viewer = useViewer.getState()
+    viewer.setWalkthroughMode(false)
+    viewer.setCameraMode(plan ? 'orthographic' : 'perspective')
+  }, [plan])
+
+  useLayoutEffect(() => {
+    const isOrtho = 'isOrthographicCamera' in camera && camera.isOrthographicCamera
+    if (plan !== Boolean(isOrtho)) return
+    const fresh = last.current.camera !== camera
+    // A panel opening resizes the canvas. Follow it, but not away from a view the user chose.
+    const asked = last.current.focus !== focus
+    if (!fresh && !asked && moved.current) return
+    if (fresh || asked) target.current = framed(flat, asked)
+    last.current = { camera, focus }
+    moved.current = false
+
+    const box = target.current!
+    const [x, z] = [metres(box.left + box.right) / 2, metres(box.top + box.bottom) / 2]
+    const [w, d] = [metres(box.right - box.left) + 1, metres(box.bottom - box.top) + 1]
+    const aimTo = new Vector3(x, 0, z)
+    let to: Vector3
+    let zoomTo = camera.zoom
+    if (plan) {
+      to = new Vector3(x, 30, z + 0.001)
+      zoomTo = Math.min(size.width / w, size.height / d) * 0.86
+    } else {
+      const way = box.right - box.left > 9000 ? CORNER_VIEW : CLOSE_VIEW
+      const fit = fitted(box, way, metres(flat.ceilingHeight), (camera as PerspectiveCamera).fov, size.width / size.height)
+      aimTo.copy(fit.aim)
+      to = fit.from
+    }
+    if (fresh) {
+      camera.position.copy(to)
+      camera.zoom = zoomTo
+      camera.lookAt(aimTo)
+      camera.updateProjectionMatrix()
+    }
+    const aim = (!fresh && controls.current?.target.clone()) || aimTo
+    flight.current = { from: camera.position.clone(), to, aim, aimTo, zoom: camera.zoom, zoomTo, t: fresh ? 1 : 0 }
+    invalidate()
+  }, [camera, plan, focus, flat, size.width, size.height, invalidate])
+
+  useFrame((_, delta) => {
+    const f = flight.current
+    if (!f || !controls.current) return
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    f.t = still ? 1 : Math.min(1, f.t + Math.min(delta, 0.05) / 0.7)
+    const e = 1 - (1 - f.t) ** 3
+    camera.position.lerpVectors(f.from, f.to, e)
+    controls.current.target.lerpVectors(f.aim, f.aimTo, e)
+    camera.zoom = f.zoom + (f.zoomTo - f.zoom) * e
+    camera.updateProjectionMatrix()
+    controls.current.update()
+    if (f.t === 1) flight.current = null
+    invalidate()
+  })
+
+  const turned = useRef(false)
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      key={view}
+      enableRotate={!plan}
+      screenSpacePanning={plan}
+      maxPolarAngle={1.45}
+      minDistance={1.2}
+      maxDistance={40}
+      onStart={() => {
+        flight.current = null
+        turned.current = false
+      }}
+      onChange={() => {
+        if (flight.current || turned.current) return
+        moved.current = true
+        turned.current = true
+        useViewer.getState().setCameraDragging(true)
+      }}
+      onEnd={() => setTimeout(() => useViewer.getState().setCameraDragging(false))}
+    />
+  )
+}
+
+/**
+ * Marks where walking starts, and returns a way to unmark it. Without a mark Pascal drops the walker from
+ * above onto the first thing it meets, which can be the top of a ceiling light.
+ */
+function startHere(from: Point, towards: Point) {
+  // A new id each time: Pascal reads the position off the mark's 3D object, which would still be at the last place.
+  const id = `spawn_walk-${++walkCount}` as AnyNodeId
+  const parentId = 'level_flat' as AnyNodeId
+  const node = {
+    object: 'node',
+    type: 'spawn',
+    id,
+    parentId,
+    visible: false,
+    metadata: {},
+    position: [metres(from[0]), 0, metres(from[1])],
+    rotation: Math.atan2(from[0] - towards[0], from[1] - towards[1]),
+  } as unknown as AnyNode
+  useScene.getState().applyNodeChanges({ create: [{ node, parentId }] })
+  return () => useScene.getState().applyNodeChanges({ delete: [id] })
+}
+let walkCount = 0
+
+const walkKeys = new WeakMap<object, number>()
+function walkKey(walk: object) {
+  if (!walkKeys.has(walk)) walkKeys.set(walk, ++walkCount)
+  return walkKeys.get(walk)
+}
+
+function Walk({ flat, design }: { flat: Flat; design: Design }) {
+  const walk = useStore((s) => s.walk)
+  return walk && <Walker key={walkKey(walk)} flat={flat} design={design} walk={walk} />
+}
+
+function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design: Design; walk: Standing }) {
+  const { camera, gl } = useThree()
+  const [placed, setPlaced] = useState(false)
+
+  useEffect(() => {
+    const viewer = useViewer.getState()
+    viewer.setCameraMode('perspective')
+    if (!('isPerspectiveCamera' in camera)) return
+    const removeStart = startHere(from, towards)
+    camera.position.set(metres(from[0]), 1.6, metres(from[1]))
+    camera.lookAt(metres(towards[0]), 1.45, metres(towards[1]))
+    camera.updateMatrixWorld()
+    viewer.setWalkthroughMode(true)
+    setPlaced(true)
+    return () => {
+      viewer.setWalkthroughMode(false)
+      removeStart()
+    }
+  }, [camera, from, towards])
+
+  // Name what the crosshair is on, a few times a second.
+  const ray = useMemo(() => new Raycaster(), [])
+  const last = useRef(0)
+  useFrame(({ clock }) => {
+    const { x, z } = camera.position
+    const way = camera.getWorldDirection(new Vector3())
+    const angle = (Math.atan2(way.x, -way.z) * 180) / Math.PI
+    youAreHere.current?.setAttribute('transform', `translate(${x * 1000} ${z * 1000}) rotate(${angle})`)
+
+    if (clock.elapsedTime - last.current < 0.15) return
+    last.current = clock.elapsedTime
+    // Out of the front door or over the parapet there is nothing to stand on.
+    if (placed && (camera.position.y < 0 || camera.position.y > metres(flat.ceilingHeight) || !indoors(flat, [x * 1000, z * 1000]))) {
+      return walkIn(null)
+    }
+    ray.setFromCamera(new Vector2(0, 0), camera)
+    ray.far = 6
+    let best = { id: null as string | null, distance: 6 }
+    for (const spot of design.spots) {
+      const object = sceneRegistry.nodes.get(spotNodeId(spot.id))
+      if (!object || spot.hidden) continue
+      const hit = ray.intersectObject(object, true)[0]
+      if (hit && hit.distance < best.distance) best = { id: spot.id, distance: hit.distance }
+    }
+    if (useStore.getState().pointingAt !== best.id) useStore.setState({ pointingAt: best.id })
+  })
+  useEffect(() => {
+    const pick = () => {
+      const { pointingAt } = useStore.getState()
+      if (!pointingAt) return
+      select({ kind: 'spot', id: pointingAt })
+      document.exitPointerLock()
+    }
+    const onKey = (e: KeyboardEvent) => e.code === 'KeyF' && document.pointerLockElement && pick()
+    const onDown = () => document.pointerLockElement && pick()
+    const onLock = () => useStore.setState({ looking: document.pointerLockElement === gl.domElement })
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onDown)
+    document.addEventListener('pointerlockchange', onLock)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onDown)
+      document.removeEventListener('pointerlockchange', onLock)
+      useStore.setState({ looking: false, pointingAt: null })
+    }
+  }, [gl])
+
+  return placed ? (
+    <LiveWalkthroughController suspendOnUnlock pointerInteraction={false} onExit={() => setView('overview')} />
+  ) : null
+}
+
+function Reveals({ flat, design }: { flat: Flat; design: Design }) {
+  const groups = useMemo(() => {
+    const byFinish = new Map<string, ReturnType<typeof reveals>>()
+    for (const r of reveals(flat, design)) byFinish.set(r.finish, [...(byFinish.get(r.finish) ?? []), r])
+    return [...byFinish].map(([finish, list]) => {
+      const { position, normal, uv } = triangles(list)
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(position, 3))
+      geometry.setAttribute('normal', new BufferAttribute(normal, 3))
+      geometry.setAttribute('uv', new BufferAttribute(uv, 2))
+      return { finish, geometry }
+    })
+    // Only the wall colours matter, not where the furniture is.
+  }, [flat, design.rooms])
+  useEffect(() => () => groups.forEach((g) => g.geometry.dispose()), [groups])
+  return groups.map(({ finish, geometry }) => (
+    <mesh
+      key={finish}
+      geometry={geometry}
+      material={resolveMaterialRef(`scene:mat_${finish}`, sceneMaterials, 'rendered') as Material}
+      receiveShadow
+      raycast={() => null}
+    />
+  ))
+}
+
+/** Clicking selects. Dragging the selected piece moves it, and in the plan any piece can be dragged. */
+function Picking() {
+  const { camera, gl, controls, invalidate } = useThree()
+  const view = useStore((s) => s.view)
+
+  useEffect(() => {
+    if (view === 'walk') return
+    let dragged = false
+
+    const onClick = (e: NodeEvent) => {
+      e.stopPropagation()
+      if (dragged) return
+      const spot = spotOfNode(e.node.id)
+      const room = roomOfNode(e.node.id)
+      if (spot) select({ kind: 'spot', id: spot })
+      else if (room) select({ kind: 'room', id: room })
+    }
+
+    const onDown = (e: NodeEvent) => {
+      dragged = false
+      const id = spotOfNode(e.node.id)
+      const { selection, design, flat, items } = useStore.getState()
+      const spot = design?.spots.find((s) => s.id === id)
+      if (!id || !spot || !design || !flat) return
+      if (view !== 'plan' && !(selection?.kind === 'spot' && selection.id === id)) return
+      e.stopPropagation()
+
+      const start = new Vector3(...e.position)
+      const plane = new Plane(new Vector3(0, 1, 0), -start.y)
+      const ray = new Raycaster()
+      const orbit = controls as unknown as Controls | null
+      if (orbit) orbit.enabled = false
+      let to: Pick<Spot, 'position' | 'rotation'> | null = null
+      const down = { x: e.nativeEvent.nativeEvent.clientX, y: e.nativeEvent.nativeEvent.clientY }
+      const live = useLiveNodeOverrides.getState()
+      const moving = [id, ...standingOn(design, id).map((s) => s.id)]
+
+      const onMove = (event: PointerEvent) => {
+        if (!dragged && Math.hypot(event.clientX - down.x, event.clientY - down.y) < 4) return
+        if (!dragged) {
+          dragged = true
+          select({ kind: 'spot', id })
+          useViewer.getState().setInputDragging(true)
+        }
+        const box = gl.domElement.getBoundingClientRect()
+        ray.setFromCamera(
+          new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2),
+          camera,
+        )
+        const at = ray.ray.intersectPlane(plane, new Vector3())
+        if (!at) return
+        const wanted: Point = [spot.position[0] + (at.x - start.x) * 1000, spot.position[1] + (at.z - start.z) * 1000]
+        to = event.altKey
+          ? { position: [Math.round(wanted[0]), Math.round(wanted[1])], rotation: spot.rotation }
+          : settle(spot, wanted, flat, design, items)
+        const next = place(design, id, to)
+        for (const s of next.spots) {
+          if (!moving.includes(s.id)) continue
+          const item = itemOf(s, items)
+          const y = item?.mount === 'ceiling' ? flat.ceilingHeight : baseHeight(s, next, items)
+          live.set(spotNodeId(s.id), {
+            position: [metres(s.position[0]), metres(y), metres(s.position[1])],
+            rotation: [0, (-s.rotation * Math.PI) / 180, 0],
+          })
+        }
+        useStore.setState({ dragged: next })
+        invalidate()
+      }
+      const finish = (save: boolean) => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('keydown', onKey)
+        if (save && dragged && to) moveSpot(id, to)
+        useStore.setState({ dragged: null })
+        // The saved position reaches the scene in an effect, so drop the live one after that.
+        requestAnimationFrame(() => {
+          for (const m of moving) live.clear(spotNodeId(m))
+          invalidate()
+        })
+        setTimeout(() => {
+          if (orbit) orbit.enabled = true
+          useViewer.getState().setInputDragging(false)
+        })
+      }
+      const onUp = () => finish(true)
+      const onKey = (event: KeyboardEvent) => event.key === 'Escape' && finish(false)
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('keydown', onKey)
+    }
+
+    const onHover = (e: NodeEvent) => {
+      const id = spotOfNode(e.node.id)
+      if (id) useStore.setState({ pointingAt: id })
+      gl.domElement.style.cursor = id ? 'pointer' : ''
+    }
+    const onLeave = (e: NodeEvent) => {
+      if (spotOfNode(e.node.id) === useStore.getState().pointingAt) useStore.setState({ pointingAt: null })
+      gl.domElement.style.cursor = ''
+    }
+
+    emitter.on('node:click' as never, onClick as never)
+    emitter.on('node:pointerdown' as never, onDown as never)
+    emitter.on('node:enter' as never, onHover as never)
+    emitter.on('node:leave' as never, onLeave as never)
+    return () => {
+      emitter.off('node:click' as never, onClick as never)
+      emitter.off('node:pointerdown' as never, onDown as never)
+      emitter.off('node:enter' as never, onHover as never)
+      emitter.off('node:leave' as never, onLeave as never)
+      gl.domElement.style.cursor = ''
+    }
+  }, [view, camera, gl, controls, invalidate])
+  return null
+}
+
