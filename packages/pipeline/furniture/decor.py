@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 
 from kit import _object, box, furniture, lathe, mm, place, slab, slot, smooth, tube, uv
 
-from furniture._forms import fit, flow, rim, rod, sheet, skin, stretch, superellipse
+from furniture._forms import both_sides, fit, flow, rim, rod, sheet, skin, stretch, superellipse
 
 
 # --- Pottery ---------------------------------------------------------------------------------
@@ -72,7 +72,7 @@ def _leaves(name, spots, material, shape):
                     loop[layer].uv = spot
     obj = _object(name, bm, material)
     obj.data.shade_smooth()
-    return obj
+    return both_sides(obj)
 
 
 def _stick(name, points, r1, r2, material, sides=3):
@@ -531,11 +531,11 @@ def _cloth(name, x0, x1, y, low, high, pitch, depth, material, seed, rows=9, ste
             reach = depth * (0.62 + 0.38 * fall) * swing
             row.append((min(max(x, x0), x1), y + reach * math.cos(a), high + (low - high) * fall))
         grid.append(row)
-    return sheet(name, grid, material)
+    return both_sides(sheet(name, grid, material))
 
 
 def _curtain(item):
-    """Sheers across the full width behind linen drapes drawn back to each side."""
+    """Sheers drawn part way back, behind linen drapes gathered at each side."""
     w, d, h = item.size
     track, sheer, drape = slot("track", "metal-white"), slot("sheer", "sheer"), slot("drape", "linen-oatmeal")
     rail = 26
@@ -548,9 +548,10 @@ def _curtain(item):
         x = (i - (count - 1) / 2) * (w - 160) / (count - 1)
         box(f"bracket{i}", (30, d - 36, 5), (x, -(d - 36) / 2, h - 5), track, radius=1)
     top = h - rail - 7
-    _cloth("sheer", -w / 2 + 4, w / 2 - 4, sheer_y, 0, top, 92, 27, sheer, seed=w, rows=7, steps=8)
     side = w * 0.14
     for s in (-1, 1):
+        x0, x1 = sorted((s * (w / 2 - 4), s * w * 0.24))
+        _cloth(f"sheer{s}", x0, x1, sheer_y, 0, top, 78, 30, sheer, seed=w * s, rows=7, steps=8)
         x0, x1 = sorted((s * w / 2, s * (w / 2 - side)))
         folds = max(4, round(side / 66))
         _cloth(f"drape{s}", x0, x1, drape_y, 0, top, side / folds, 47, drape, seed=w + s, rows=10, steps=12)

@@ -30,7 +30,7 @@ def skin(name, rings, material, caps=True, grain="z", angle=50):
 
 
 def sheet(name, rows, material):
-    """An open surface through rows of (x, y, z) points in mm, such as cloth or a leaf.
+    """An open surface through rows of (x, y, z) points in mm, seen only from its front.
 
     U and V follow the surface, so a weave does not stretch where the sheet folds.
     """
@@ -51,6 +51,17 @@ def sheet(name, rows, material):
                 loop[layer].uv = (across[c], down[r])
     obj = _object(name, bm, material)
     obj.data.shade_smooth()
+    return obj
+
+
+def both_sides(obj):
+    """Give an open surface a back. The app only draws the front of a face, so cloth and leaves need one."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    back = bmesh.ops.duplicate(bm, geom=[*bm.verts, *bm.edges, *bm.faces])["geom"]
+    bmesh.ops.reverse_faces(bm, faces=[g for g in back if isinstance(g, bmesh.types.BMFace)])
+    bm.to_mesh(obj.data)
+    bm.free()
     return obj
 
 

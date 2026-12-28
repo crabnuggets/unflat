@@ -185,6 +185,16 @@ def tv_oak_slatted(item):
         box(f"bearer{s}", (52, d - 80, 16), (s * (w / 2 - 130), 0, foot - 16), legs, radius=4)
 
 
+furniture(
+    id="tv-oak-slatted-1600",
+    name="Slatted oak TV console, short",
+    category="TV",
+    size=(1600, 400, 450),
+    fits=["tv-console"],
+    surface=450,
+)(tv_oak_slatted)
+
+
 @furniture(
     id="tv-white-oak-top",
     name="White TV console, oak top",
@@ -223,6 +233,16 @@ def tv_white_oak_top(item):
             z = foot + 4 + k * (face + pull)
             box(f"drawer{s}{k}", (bay + 2 * board - 2 * GAP, 19, face), (x, -d / 2 + 11.5, z), fronts, radius=2.5)
             box(f"lip{s}{k}", (bay, 6, pull + 12), (x, -d / 2 + 30, z + face - 6), body, radius=0)
+
+
+furniture(
+    id="tv-white-oak-top-1600",
+    name="White TV console, oak top, short",
+    category="TV",
+    size=(1600, 350, 400),
+    fits=["tv-console"],
+    surface=400,
+)(tv_white_oak_top)
 
 
 def _tv(item):
