@@ -419,6 +419,10 @@ def _bounds():
 def check(item, tolerance=3):
     """Stop if the model does not fill its locked size, or is not centred on the origin."""
     low, high = _bounds()
+    if "ceiling-fan" in item.fits:
+        # A fan's size is the circle its blades sweep, which they cannot fill standing still.
+        reach = 1000 * max(math.hypot(*v.co.xy) for o in bpy.context.scene.objects for v in o.data.vertices)
+        low[:2], high[:2] = [-reach] * 2, [reach] * 2
     base = {"floor": 0, "wall": 0, "ceiling": -item.size[2]}[item.mount]
     want_low = [-item.size[0] / 2, -item.size[1] / 2, base]
     if item.mount == "wall":
