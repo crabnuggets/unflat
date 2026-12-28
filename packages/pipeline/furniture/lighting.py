@@ -181,7 +181,7 @@ def table_lamp_mushroom(item):
         (0, 0), (70, 0), (76, 3), (78, 9), (76, 15), (64, 22), (44, 34), (31, 54),
         (25, 84), (23, 120), (23, 150), (27, 158), (27, 166), (0, 166),
     ]  # fmt: skip
-    lathe("base", base, (0, 0, 0), wood, sides=56)
+    lathe("base", flow(base, 9), (0, 0, 0), wood, sides=56)
     _bulb((0, 0, 205), glow, 32)
     rod("stem", (0, 0, 160), (0, 0, h - 8), wood, 6, edge=1)
     lathe("finial", [(0, 0), (13, 0), (13, 4), (9, 8), (0, 8)], (0, 0, h - 8), wood, sides=32)

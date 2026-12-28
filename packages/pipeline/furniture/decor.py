@@ -85,7 +85,13 @@ def _stick(name, points, r1, r2, material, sides=3):
         r = r1 + (r2 - r1) * i / (len(points) - 1)
         turns = [2 * math.pi * k / sides for k in range(sides)]
         rings.append([p + (side * math.cos(t) + other * math.sin(t)) * r for t in turns])
-    return skin(name, rings, material, caps=False, angle=180)
+    obj = skin(name, rings, material, caps=False, angle=180)
+    # Box-projected UVs would split most of these few vertices, so use one projection all round.
+    layer, mesh = obj.data.uv_layers.active, obj.data
+    for loop in mesh.loops:
+        co = mesh.vertices[loop.vertex_index].co
+        layer.data[loop.index].uv = (co.z, co.x + co.y)
+    return obj
 
 
 def _turned(direction, tilt, spin):
