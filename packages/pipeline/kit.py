@@ -52,7 +52,7 @@ FINISHES = {
     "screen": ("#0d0e10", 0.15, 0, 1),
     "glass": ("#dfe8e6", 0.05, 0, 0.25),
     "glass-frosted": ("#eef1ef", 0.6, 0, 0.7),
-    "sheer": ("#f8f5ee", 0.95, 0, 0.55),
+    "sheer": ("#f8f5ee", 0.95, 0, 1),
     "mirror": ("#e8ecec", 0.02, 1, 1),
     "leaf": ("#7f8f63", 0.7, 0, 1),
     "bark": ("#8d7a63", 0.9, 0, 1),
@@ -477,6 +477,8 @@ def render(item, path, view=(-0.75, -1.0, 0.5), size=(900, 675), samples=48, bac
     scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = size
     scene.render.film_transparent = not backdrop
+    scene.render.image_settings.file_format = "WEBP" if str(path).endswith(".webp") else "PNG"
+    scene.render.image_settings.color_mode = "RGB" if backdrop else "RGBA"
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.exposure = 0.35
     low, high = [Vector([mm(v) for v in side]) for side in _bounds()]
@@ -541,7 +543,12 @@ def export(item, folder):
     data = asdict(item)
     data["triangles"] = sum(len(p.vertices) - 2 for p in obj.data.polygons)
     data["bytes"] = path.stat().st_size
-    (folder / f"{item.id}.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    about = folder / f"{item.id}.json"
+    if about.exists():
+        # The shop link and price are typed in the app, so rebuilding a piece must keep them.
+        before = json.loads(about.read_text(encoding="utf-8"))
+        data |= {key: before[key] for key in ("link", "price") if key in before}
+    about.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"{item.id}: {data['triangles']} triangles, {data['bytes'] // 1024} KB")
     return data
 
