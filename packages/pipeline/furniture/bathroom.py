@@ -2,8 +2,8 @@
 
 import math
 
-from kit import box, cylinder, furniture, lathe, rounded_rect, slab, slot, tube
-from furniture._shapes import cell, cut, drape, extrude_x, loft, pipe, rounded
+from kit import cylinder, furniture, lathe, rounded_rect, slab, slot, tube
+from furniture._shapes import cell, drape, extrude_x, loft, pipe, rounded
 
 
 def porcelain(part="ceramic"):
