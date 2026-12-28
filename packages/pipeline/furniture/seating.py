@@ -1,0 +1,243 @@
+"""Sofas, armchairs and a pouf."""
+
+import math
+
+from kit import box, cushion, furniture, lathe, mirrored, pillow, rounded_rect, slab, slot, tube
+
+from furniture._forms import dome, fit, rod, skin, superellipse
+
+
+@furniture(
+    id="sofa-linen-oak",
+    name="Linen sofa, oak base",
+    category="Sofas",
+    size=(2200, 920, 760),
+    fits=["sofa"],
+    note="3 seats. Loose linen covers on a low oak plinth.",
+)
+def sofa_linen_oak(item):
+    w, d, h = item.size
+    wood, fabric, accent = slot("base", "oak-light"), slot("fabric", "linen-oatmeal"), slot("cushion", "linen-white")
+
+    box("plinth", (w - 60, d - 60, 60), (0, 0, 110), wood, radius=6)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            box(f"leg{x}{y}", (70, 70, 110), (x * (w / 2 - 130), y * (d / 2 - 110), 0), wood, radius=6)
+
+    arm = 170
+    mirrored(lambda s: cushion(f"arm{s}", (arm, d, 410), (s * (w - arm) / 2, 0, 170), fabric, radius=55, puff=8))
+    cushion("back", (w - 2 * arm + 20, 200, 500), (0, d / 2 - 100, 170), fabric, radius=60, puff=8)
+    seat = (w - 2 * arm) / 3
+    for i in (-1, 0, 1):
+        cushion(f"seat{i}", (seat, d - 190, 190), (i * seat, -95, 170), fabric, radius=45, puff=16)
+        cushion(f"rest{i}", (seat - 6, 190, 402), (i * seat, d / 2 - 262, 358), fabric, radius=70, puff=26, rot=(-9, 0, 0))
+    pillow("scatter", (420, 420, 140), (-w / 2 + arm + 250, -60, 480), accent, rot=(68, 0, 12))
+
+
+@furniture(
+    id="sofa-modular-cream",
+    name="Low modular sofa, cream boucle",
+    category="Sofas",
+    size=(2400, 980, 700),
+    fits=["sofa"],
+    note="Two corner modules pushed together, with deep seats.",
+)
+def sofa_modular_cream(item):
+    w, d, h = item.size
+    fabric, accent = slot("fabric", "boucle-cream"), slot("cushion", "linen-oatmeal")
+    plinth = slot("plinth", "oak-light")
+    arm, back, foot = 230, 230, 40
+    seat_w, seat_d = w / 2 - arm, d - back
+
+    def module(s):
+        box(f"plinth{s}", (w / 2 - 110, d - 110, foot + 10), (s * w / 4, 0, 0), plinth, radius=3)
+        # Modules stop 2 mm short of the middle, so the join shows as a seam.
+        cushion(f"back{s}", (w / 2 - 2, back, h - foot), (s * (w / 4 + 1), (d - back) / 2, foot), fabric, 34, 5, cuts=8)
+        cushion(f"arm{s}", (arm, seat_d + 6, 500), (s * (w - arm) / 2, -back / 2, foot), fabric, 34, 5, cuts=8)
+        middle = s * (seat_w / 2 + 1)
+        cushion(f"base{s}", (seat_w, seat_d - 10, 190), (middle, -back / 2 + 5, foot), fabric, 26, 3, cuts=6)
+        cushion(f"seat{s}", (seat_w - 4, seat_d, 175), (middle, -back / 2, 222), fabric, 42, 12, cuts=10)
+        cushion(
+            f"rest{s}", (seat_w - 14, 190, 290), (middle, d / 2 - back - 100, 388), fabric, 60, 16, (-6, 0, 0), cuts=9
+        )
+
+    mirrored(module)
+    pillow("scatter1", (410, 410, 150), (-w / 2 + arm + 220, -10, 458), accent, rot=(47, 0, 16), cuts=16)
+    pillow("scatter2", (520, 330, 140), (w / 2 - arm - 290, -20, 440), accent, rot=(52, 0, -7), cuts=16)
+    fit(item)
+
+
+@furniture(
+    id="sofa-oak-frame",
+    name="Oak frame sofa, linen cushions",
+    category="Sofas",
+    size=(1950, 820, 780),
+    fits=["sofa"],
+    note="2 seats. Open spindle back, so it can stand away from a wall.",
+)
+def sofa_oak_frame(item):
+    w, d, h = item.size
+    wood, fabric = slot("frame", "oak-light"), slot("cushions", "linen-white")
+    side = w / 2 - 31
+    front, rear = -d / 2 + 62, d / 2 - 66
+    arm_z = 575
+
+    def end(s):
+        rod(f"front{s}", (s * side, front, 0), (s * side, front, arm_z + 8), wood, 14, 20)
+        rod(f"rear{s}", (s * side, rear + 40, 0), (s * side, rear - 60, arm_z + 4), wood, 14, 20)
+        # The arm is a soft-ended plank, a little wider at the front.
+        plank = [
+            (x * (1 - 0.0002 * (y + 320)), y) for x, y in rounded_rect(62, d - 80, 30, steps=8)
+        ]
+        slab(f"arm{s}", plank, 26, (s * side, -40, arm_z), wood, radius=10, grain="y")
+        box(f"rail{s}", (24, rear - front - 20, 58), (s * side, (front + rear) / 2, 218), wood, radius=8)
+
+    mirrored(end)
+    inner = w - 100
+    box("rail-front", (inner, 28, 62), (0, front + 4, 214), wood, radius=8)
+    box("rail-rear", (inner, 28, 62), (0, rear - 80, 214), wood, radius=8)
+    for i in range(11):
+        box(f"slat{i}", (70, rear - front - 90, 14), ((i - 5) * inner / 11.4, (front + rear) / 2 - 38, 258), wood, 3, segments=1)
+
+    # The back leans, and everything on it follows this line.
+    low, high = (d / 2 - 170, 262), (d / 2 - 18, h - 18)
+    lean = math.degrees(math.atan2(high[0] - low[0], high[1] - low[1]))
+    post = w / 2 - 78
+    mirrored(lambda s: rod(f"post{s}", (s * post, *low), (s * post, *high), wood, 16, 15))
+    rod("top", (-post - 26, *high), (post + 26, *high), wood, 18, edge=6)
+    rod("low", (-post, *low), (post, *low), wood, 14)
+    for i in range(1, 20):
+        x = -post + 2 * post * i / 20
+        rod(f"spindle{i}", (x, *low), (x, *high), wood, 6.5, sides=8, edge=1)
+
+    seat = (w - 150) / 2
+    for s in (-1, 1):
+        cushion(f"seat{s}", (seat - 3, 610, 150), (s * seat / 2, front + 306, 256), fabric, 46, 14, (2, 0, 0), cuts=10)
+        cushion(f"rest{s}", (seat - 8, 140, 345), (s * seat / 2, d / 2 - 152, 420), fabric, 56, 20, (-lean, 0, 0), cuts=10)
+    fit(item)
+
+
+@furniture(
+    id="armchair-oak-lounge",
+    name="Oak lounge chair, papercord back",
+    category="Armchairs",
+    size=(700, 760, 740),
+    fits=["armchair"],
+)
+def armchair_oak_lounge(item):
+    w, d, h = item.size
+    wood, cord, fabric = slot("frame", "oak-light"), slot("cord", "papercord"), slot("cushion", "linen-white")
+    side = w / 2 - 30
+    front, rear = -d / 2 + 70, d / 2 - 14
+    arm_z = 530
+
+    def end(s):
+        rod(f"front{s}", (s * side, front - 12, 0), (s * side, front, arm_z + 14), wood, 13, 19)
+        rod(f"rear{s}", (s * side, rear, 0), (s * side, rear - 170, arm_z - 6), wood, 13, 19)
+        plank = [(x * (1 - 0.0005 * (y + 300)), y) for x, y in rounded_rect(58, d - 130, 29, steps=8)]
+        slab(f"arm{s}", plank, 24, (s * side, -64, arm_z - 2), wood, radius=10, grain="y", rot=(-2, 0, 0))
+        box(f"rail{s}", (24, 560, 52), (s * (side - 2), -20, 262), wood, radius=8, rot=(-7, 0, 0))
+
+    mirrored(end)
+    inner = 2 * side - 20
+    box("rail-front", (inner, 26, 56), (0, front + 6, 296), wood, radius=8)
+    box("rail-rear", (inner, 26, 50), (0, 222, 226), wood, radius=8)
+    for i in range(7):
+        box(f"slat{i}", (inner, 46, 12), (0, front + 60 + i * 76, 322 - i * 9.3), wood, 3, rot=(-7, 0, 0), segments=1)
+
+    low, high = (190, 270), (d / 2 - 14, h - 16)
+    post = side - 40
+    mirrored(lambda s: rod(f"post{s}", (s * post, *low), (s * post, *high), wood, 15, 14))
+    rod("top", (-post - 20, *high), (post + 20, *high), wood, 15, edge=5)
+    # Cord wraps the posts, so it shows as one layer in front and one behind.
+    count = 40
+    lean = math.atan2(high[0] - low[0], high[1] - low[1])
+    for i in range(count):
+        t = 0.2 + 0.72 * i / (count - 1)
+        y, z = low[0] + (high[0] - low[0]) * t, low[1] + (high[1] - low[1]) * t
+        ny, nz = 17 * math.cos(lean), -17 * math.sin(lean)
+        loop = [(post + 17, 0), (post, -1), (-post, -1), (-post - 17, 0), (-post, 1), (post, 1)]
+        tube(f"cord{i}", [(x, y + k * ny, z + k * nz) for x, k in loop], 3.7, cord, True, sides=8, curved=False)
+
+    cushion("seat", (inner - 24, 570, 118), (0, -50, 304), fabric, 42, 16, (-7, 0, 0), cuts=12)
+    fit(item)
+
+
+@furniture(
+    id="armchair-boucle-round",
+    name="Round tub chair, cream boucle",
+    category="Armchairs",
+    size=(800, 780, 720),
+    fits=["armchair"],
+)
+def armchair_boucle_round(item):
+    w, d, h = item.size
+    fabric, wood = slot("fabric", "boucle-cream"), slot("legs", "oak-light")
+    half, foot = 74, 95
+    rx, ry = w / 2 - half, d / 2 - half
+
+    def path(degrees):
+        c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        return rx * math.copysign(abs(c) ** 0.84, c), ry * math.copysign(abs(s) ** 0.84, s)
+
+    # One padded wall sweeps from the right arm round the back to the left arm.
+    first, last, steps = -46, 226, 56
+    rings = []
+    ends = [(k, math.sin(math.pi / 2 * k / 5)) for k in range(6)]
+    stations = [(first, (1 - math.cos(math.asin(size))), size) for _, size in ends]
+    stations += [(first + (last - first) * i / steps, 0, 1) for i in range(1, steps)]
+    stations += [(last, (1 - math.cos(math.asin(size))), size) for _, size in reversed(ends)]
+    for degrees, back_off, size in stations:
+        x, y = path(degrees)
+        ax, ay = path(degrees - 0.5)
+        bx, by = path(degrees + 0.5)
+        length = math.hypot(bx - ax, by - ay)
+        nx, ny = (by - ay) / length, -(bx - ax) / length
+        towards = -1 if degrees < 90 else 1
+        x -= towards * (1 - back_off) * -half * 0.8 * (bx - ax) / length if degrees in (first, last) else 0
+        y -= towards * (1 - back_off) * -half * 0.8 * (by - ay) / length if degrees in (first, last) else 0
+        rise = (1 - math.cos(math.radians((degrees - first) / (last - first) * 360))) / 2
+        top = 545 + (h - 545) * rise**1.3
+        size = max(size, 0.05)
+        middle, tall = (top + foot) / 2, (top - foot) / 2 * (0.86 + 0.14 * size)
+        ring = []
+        for i in range(24):
+            c, s = math.cos(2 * math.pi * i / 24), math.sin(2 * math.pi * i / 24)
+            out = half * size * math.copysign(abs(c) ** 0.7, c)
+            up = tall * math.copysign(abs(s) ** (0.32 if s > 0 else 0.2), s)
+            ring.append((x + nx * out, y + ny * out, middle + up))
+        rings.append(ring)
+    skin("wall", rings, fabric, angle=80)
+
+    base = [(x, y - 62) for x, y in superellipse(w / 2 - 128, d / 2 - 72, 2.9, 56)]
+    dome(base, 200, "base", fabric, (0, 0, foot + 6), edge=30, puff=1)
+    dome([(x * 1.01, y - 2) for x, y in base], 175, "seat", fabric, (0, 0, 288), edge=62, puff=26)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            at = (x * 235, y * 225 - 10)
+            rod(f"leg{x}{y}", (at[0] * 1.05, at[1] * 1.05, 0), (*at, foot + 30), wood, 19, 27)
+    fit(item)
+
+
+@furniture(
+    id="pouf-boucle",
+    name="Round boucle pouf",
+    category="Armchairs",
+    size=(450, 450, 400),
+    fits=["side-table", "armchair"],
+    surface=390,
+)
+def pouf_boucle(item):
+    w, _, h = item.size
+    fabric, trim = slot("fabric", "boucle-cream"), slot("piping", "linen-oatmeal")
+    r = w / 2
+    low, high = 62, h - 78
+    profile = [(0, 6), (r - 70, 0), (r - 44, 6), (r - 26, 24), (r - 15, 44), (r - 13, low)]
+    for i in range(1, 12):
+        t = i / 12
+        profile.append((r - 13 + 13 * math.sin(math.pi * t) ** 0.7, low + (high - low) * t))
+    profile += [(r - 13, high), (r - 17, high + 20), (r - 34, high + 44), (r - 66, high + 62), (r - 120, high + 73), (0, h)]
+    lathe("body", profile, (0, 0, 0), fabric, sides=72)
+    for z in (low, high):
+        ring = [((r - 11) * math.cos(a), (r - 11) * math.sin(a), z) for a in (math.pi * i / 32 for i in range(64))]
+        tube(f"piping{z}", ring, 4.5, trim, closed=True, sides=8, curved=False)

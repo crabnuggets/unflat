@@ -1,6 +1,6 @@
 # Unflat
 
-A to-scale 3D model of a BTO flat for planning interiors. See [README.md](README.md) for what it does and the current milestone.
+A to-scale 3D model of a BTO flat for planning interiors. See [README.md](README.md) for what it does and how to run it.
 
 ## Do not
 

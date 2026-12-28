@@ -26,3 +26,6 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+
+# The app's database, wherever UNFLAT_DATA points
+unflat.db*

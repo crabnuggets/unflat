@@ -1,0 +1,145 @@
+import { z } from 'zod'
+
+// Lengths are millimetres and angles are degrees. Plan x runs right and plan y runs down the page.
+
+const Id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
+const Point = z.tuple([z.number(), z.number()])
+export type Point = z.infer<typeof Point>
+
+export const Wall = z.object({
+  id: Id,
+  start: Point,
+  end: Point,
+  thickness: z.number().positive(),
+  /** Reinforced concrete: it cannot be hacked. */
+  structural: z.boolean().default(false),
+  /** Absent means it reaches the ceiling. */
+  height: z.number().positive().optional(),
+})
+export type Wall = z.infer<typeof Wall>
+
+export const Opening = z.object({
+  id: Id,
+  wall: Id,
+  kind: z.enum(['door', 'entrance-door', 'shelter-door', 'folding-door', 'window', 'gap']),
+  /** Distance from the wall's start to the middle of the opening. */
+  at: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  sill: z.number().min(0),
+  hinge: z.enum(['start', 'end']).optional(),
+  /** The side it opens towards: `a` is left of the wall's direction on the plan, `b` is right. */
+  swing: z.enum(['a', 'b']).optional(),
+  glass: z.boolean().optional(),
+})
+export type Opening = z.infer<typeof Opening>
+
+export const Room = z.object({
+  id: Id,
+  name: z.string().min(1),
+  kind: z.enum(['living', 'kitchen', 'yard', 'shelter', 'bathroom', 'bedroom', 'ledge']),
+  /** Clear outline between finished wall faces. */
+  polygon: z.array(Point).min(3),
+})
+export type Room = z.infer<typeof Room>
+
+export const Flat = z.object({
+  id: Id,
+  owner: z.string().default('local'),
+  name: z.string().min(1),
+  subtitle: z.string().default(''),
+  ceilingHeight: z.number().positive(),
+  site: z.object({
+    latitude: z.number(),
+    longitude: z.number(),
+    /** Compass bearing of the top of the plan. */
+    planUpBearing: z.number(),
+    /** Height of the floor above the ground outside. */
+    floorAbove: z.number().min(0),
+  }),
+  walls: z.array(Wall).min(1),
+  openings: z.array(Opening),
+  rooms: z.array(Room).min(1),
+  /** How it was measured, and what was assumed. */
+  notes: z.array(z.string()).default([]),
+})
+export type Flat = z.infer<typeof Flat>
+
+export const Item = z.object({
+  id: Id,
+  owner: z.string().default('local'),
+  name: z.string(),
+  category: z.string(),
+  /** Locked width, depth and height. */
+  size: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]),
+  fits: z.array(z.string()).min(1),
+  mount: z.enum(['floor', 'wall', 'ceiling']),
+  surface: z.number().nullable().default(null),
+  light: z.tuple([z.number(), z.number(), z.number()]).nullable().default(null),
+  note: z.string().default(''),
+  /** Paintable parts and the finish each one comes with. */
+  slots: z.record(z.string(), z.string()),
+  /** Where it is sold, and for how much. */
+  link: z.url({ protocol: /^https?$/ }).optional(),
+  price: z.number().min(0).optional(),
+  /** A plain box of the right size, standing in until the piece is modelled. */
+  placeholder: z.boolean().optional(),
+})
+export type Item = z.infer<typeof Item>
+
+/** What the app asks for when adding a piece by its size. The server fills in the rest. */
+export const NewItem = Item.pick({ name: true, category: true, size: true, fits: true, link: true, price: true }).extend({
+  name: z.string().trim().min(1, 'Give it a name'),
+  size: z.tuple([z.number().min(10).max(10_000), z.number().min(10).max(10_000), z.number().min(10).max(4000)]),
+  finish: z.string(),
+})
+export type NewItem = z.infer<typeof NewItem>
+
+export const Spot = z.object({
+  id: Id,
+  name: z.string().min(1),
+  /** What may stand here, such as "sofa". Items list the kinds they fit. */
+  kind: z.string(),
+  /** Middle of the footprint. Wall-mounted items use the middle of their back edge. */
+  position: Point,
+  /** Clockwise on the plan. At 0 the item faces down the page. */
+  rotation: z.number(),
+  /** Height of the item's base above the floor. Ceiling items ignore it, and so do items on another. */
+  elevation: z.number().default(0),
+  /** The spot it stands on. It moves with that spot, and its height follows the item chosen there. */
+  on: Id.optional(),
+  candidates: z.array(Id).min(1),
+  selected: Id,
+  hidden: z.boolean().default(false),
+  /** Finish changes by item, then by part. Kept by item so swapping back restores them. */
+  finishes: z.record(Id, z.record(z.string(), z.string())).default({}),
+})
+export type Spot = z.infer<typeof Spot>
+
+export const RoomFinish = z.object({
+  floor: z.string(),
+  walls: z.string(),
+  ceiling: z.string(),
+})
+export type RoomFinish = z.infer<typeof RoomFinish>
+
+export const Design = z.object({
+  id: Id,
+  owner: z.string().default('local'),
+  flat: Id,
+  name: z.string().min(1),
+  summary: z.string().default(''),
+  rooms: z.record(Id, RoomFinish),
+  doors: z.string(),
+  spots: z.array(Spot),
+})
+export type Design = z.infer<typeof Design>
+
+export interface DesignSummary {
+  id: string
+  flat: string
+  name: string
+  summary: string
+  version: number
+  updatedAt: string
+}

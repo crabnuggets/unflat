@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react'
+import { layer } from '../scene/annotations.tsx'
+import { Stage } from '../scene/stage.tsx'
+import { duplicateSpot, moveSpot, redo, removeSpot, rotateSpot, select, undo, useStore } from '../state/store.ts'
+import { Catalogue } from './catalogue.tsx'
+import { Compare } from './compare.tsx'
+import { DesignBar } from './design-bar.tsx'
+import { KeyPlan } from './key-plan.tsx'
+import { Notice } from './notice.tsx'
+import { RoomPanel } from './room-panel.tsx'
+import { SpotList } from './spot-list.tsx'
+import { SpotPanel } from './spot-panel.tsx'
+import { ViewBar } from './view-bar.tsx'
+import { WalkHud } from './walk-hud.tsx'
+
+export function App() {
+  const status = useStore((s) => s.status)
+  const failure = useStore((s) => s.failure)
+  if (status === 'failed')
+    return (
+      <main className="blank">
+        <h1>Could not open your designs</h1>
+        <p>{failure}</p>
+        <button type="button" className="button" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </main>
+    )
+  return status === 'ready' ? <Workspace /> : null
+}
+
+function Workspace() {
+  const [ready, setReady] = useState(false)
+  const selection = useStore((s) => s.selection)
+  const adding = useStore((s) => s.adding)
+  const comparing = useStore((s) => s.comparison !== null)
+  const looking = useStore((s) => s.looking)
+  const view = useStore((s) => s.view)
+  useShortcuts()
+
+  return (
+    <div className="workspace" data-looking={looking || undefined} data-comparing={comparing || undefined}>
+      <aside className="side" aria-label="Design and rooms">
+        <DesignBar />
+        <KeyPlan />
+        <SpotList />
+      </aside>
+      <main className="stage" data-view={view}>
+        <Stage onReady={() => setReady(true)} />
+        <svg
+          className="annotations"
+          aria-hidden="true"
+          ref={(el) => {
+            layer.current = el
+          }}
+        />
+        {!ready && <p className="loading">Setting up the flat</p>}
+        <Compare />
+        <WalkHud />
+        <ViewBar />
+        <Notice />
+      </main>
+      {(selection || adding) && !comparing && (
+        <aside className="inspector" aria-label={adding ? 'Furniture' : 'Selection'}>
+          {adding ? (
+            <Catalogue />
+          ) : selection?.kind === 'spot' ? (
+            <SpotPanel key={selection.id} id={selection.id} />
+          ) : selection ? (
+            <RoomPanel key={selection.id} id={selection.id} />
+          ) : null}
+        </aside>
+      )}
+    </div>
+  )
+}
+
+const NUDGE: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target.closest('input:not([type=radio]), textarea, select')) {
+        if (e.key === 'Escape') target.blur()
+        return
+      }
+      const { selection, design, looking, comparison, dragged } = useStore.getState()
+      if (looking || comparison || dragged) return
+      const command = e.ctrlKey || e.metaKey
+      if (command && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        return e.shiftKey ? redo() : undo()
+      }
+      if (command && e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        return redo()
+      }
+      if (e.key === 'Escape') return select(null)
+      const spot = selection?.kind === 'spot' ? design?.spots.find((s) => s.id === selection.id) : null
+      if (!spot) return
+      if (command && e.key.toLowerCase() === 'd') {
+        e.preventDefault()
+        return duplicateSpot(spot.id)
+      }
+      if (command) return
+      const nudge = NUDGE[e.key]
+      if (nudge) {
+        // Arrows move between the choices in a list.
+        if (target.closest('[role=radiogroup]')) return
+        e.preventDefault()
+        const by = e.shiftKey ? 100 : 10
+        const position: [number, number] = [spot.position[0] + nudge[0] * by, spot.position[1] + nudge[1] * by]
+        moveSpot(spot.id, { position, rotation: spot.rotation }, `nudge ${spot.id}`)
+      } else if (e.key.toLowerCase() === 'r') rotateSpot(spot.id, e.shiftKey ? 15 : 90)
+      else if (e.key === 'Delete' || e.key === 'Backspace') removeSpot(spot.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
