@@ -93,7 +93,7 @@ def bed_queen_linen(item):
     each = w / panels
     for i in range(panels):
         x = (i - (panels - 1) / 2) * each
-        cushion(f"panel{i}", (each + 2, 74, h - 270), (x, back - 77, 270), fabric, radius=30, puff=11, cuts=5)
+        cushion(f"panel{i}", (each + 2, 74, h - 270), (x, back - 77, 270), fabric, radius=30, puff=11, cuts=4)
     rail = 66
     for s in (-1, 1):
         box(f"side{s}", (rail, d - 114, rail_top - foot), (s * (w - rail) / 2, -5, foot), fabric, radius=22, segments=5)

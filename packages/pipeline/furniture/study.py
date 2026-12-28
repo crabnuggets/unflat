@@ -222,7 +222,7 @@ def desk_setup(item):
     box("panel", (mw - 12, 2, mh - 22), (mx, my - 0.4, h - mh + 15), screen, radius=0.5, segments=1)
     box("bulge", (260, 26, 200), (mx, my + 32, h - 290), body, radius=11)
     sweep("neck", [(mx, my + 74, 8), (mx, my + 62, 210), (mx, my + 48, 330)], [64, 54, 60], [12, 12, 12], body, radius=5, up=(0, 1, 0), end=3, grain="z")
-    place(slab("foot", rounded_rect(230, 180, 24, 6), 8, (mx, d / 2 - 90, 0), body, radius=3))
+    slab("foot", rounded_rect(230, 180, 24, 6), 8, (mx, d / 2 - 90, 0), body, radius=3)
 
     kx, ky = mx - 6, -d / 2 + 60
     box("board", (372, 120, 12), (kx, ky, 0), body, radius=5)
@@ -280,11 +280,12 @@ def desk_lamp(item):
         sweep(f"lower{s}", [(x, foot[1], foot[2]), (x, elbow[1], elbow[2])], 7, 20, wood, radius=3, up=(0, 1, 0), grain="z")
     sweep("upper", [(0, elbow[1] + 21, elbow[2] - 12.5), neck], 9, 20, wood, radius=3.5, up=(0, 0, 1), grain="y")
     for name, (_, y, z), long in (("low", foot, 32), ("elbow", elbow, 34), ("neck", neck, 26)):
-        cylinder(f"{name}-pin", 7, long, (-0, y, z - long / 2), metal, edge=1.5, rot=(0, 90, 0), sides=20)
+        cylinder(f"{name}-pin", 7, long, (0, y, z - long / 2), metal, edge=1.5, rot=(0, 90, 0), sides=20)
     sy = -d / 2 + 86
     shade = [(12, 100), (20, 98), (30, 86), (56, 50), (84, 6), (86, 0), (83.5, 0), (53, 48), (27, 84), (0, 88)]
     lathe("shade", [(0, 101), *shade], (0, sy, h - 152), white, sides=56)
     cylinder("cap", 11, 20, (0, sy, h - 54), metal, edge=3, sides=28)
+    cylinder("hanger", 4.5, neck[2] - h + 38, (0, sy, h - 38), metal, edge=0, sides=16)
     lathe("bulb", [(0, 0), (18, 4), (26, 18), (24, 34), (14, 52), (12, 64)], (0, sy, h - 140), white, sides=28)
 
 
