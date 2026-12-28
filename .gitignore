@@ -1,0 +1,28 @@
+# Personal data: floor plans, photos, models, local database
+/data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Dependencies and build output
+node_modules/
+dist/
+.next/
+.turbo/
+.wrangler/
+*.tsbuildinfo
+
+# Blender backups
+*.blend[0-9]*
+
+# Python
+__pycache__/
+.venv/
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
