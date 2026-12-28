@@ -1,26 +1,61 @@
 # Unflat
 
-Unflat is a to-scale 3D model of a BTO flat that you can walk through in the browser. It is for planning the interior: upload a floor plan and a mood board, get a furnished mockup, then swap in real furniture and compare the options.
+Unflat is a to-scale 3D model of a BTO flat that you can walk through in the browser. It is for planning the interior: furnish a few designs, swap one sofa for another in the same spot, and compare how they look.
 
-**Status:** planning. There is no application code yet.
+It runs on your own computer. Your floor plan, designs and furniture stay in `data/`, which is not in Git.
 
-## How it will work
+## Run it
 
-1. **Floor plan.** Claude reads the plan and builds the rooms. You check them against the printed dimensions.
-2. **Mood board.** Claude turns the images into a palette, materials, lighting and placeholder furniture.
-3. **Furniture.** You supply listing photos and the width, depth and height. Claude models the piece in Blender.
-4. **Compare.** Each spot in a design, such as "sofa", holds several candidates you can switch between.
-5. **Share.** You can invite people to a design as viewers or editors.
+You need [Node.js](https://nodejs.org) 24.18 or later, [pnpm](https://pnpm.io), and a browser with WebGPU, such as Chrome or Edge.
 
-## First milestone
+```
+pnpm install
+pnpm build
+pnpm start
+```
 
-Embed [Pascal](https://github.com/pascalorg/editor) in a small app, load one sofa made in Blender, and swap it for another in the same spot without changing Pascal's code. If that fails, revisit the choice of editor before building anything else.
+Then open http://localhost:5180. While changing the code, use `pnpm dev` instead of the last two commands.
 
-Pascal's local tools need Node.js 22.23.4+ (22.x), 24.22.1+ (24.x) or 26.12.1+.
+With no data it opens a made-up one-bedroom flat. The flat is empty until you [build the furniture](#build-the-furniture).
+
+## Use it
+
+- **Overview** shows the whole flat from a corner. **Plan** looks straight down and shows sizes and clearances. **Walk** puts you in the room at eye level, with a slider for the time of day.
+- Click a room on the small plan to go there, or click a piece of furniture to select it. Drag a piece to move it. It snaps to walls and warns you when it does not fit.
+- Each place for a piece is a spot, such as "Sofa". A spot holds several options, and switching between them never moves the spot. You can compare two options side by side.
+- If you only know the size of a piece, add it by its width, depth and height. It shows as a plain box until it is modelled.
+- Your changes save as you make them. Copy a design to try something without losing the original.
+
+## Bring in your own flat
+
+Ask Claude Code to read your floor plan and write it as JSON, then import the file:
+
+```
+pnpm import data/flats/my-flat.json
+```
+
+[`schema.ts`](apps/web/src/model/schema.ts) describes the format and [`sample.ts`](apps/web/server/sample.ts) is a small example. Check the rooms against the dimensions printed on the plan. The same command imports a design.
+
+## Build the furniture
+
+The models are built by Python scripts, so the files are not in Git. With [Blender](https://www.blender.org) installed:
+
+```
+blender --background --factory-startup --python packages/pipeline/build.py
+```
+
+Without Blender, `pip install bpy` in a Python version that `bpy` supports, then run `python packages/pipeline/build.py`. Add item IDs to build only those.
+
+To add a real piece from its listing, ask Claude Code to use the [model-furniture skill](.claude/skills/model-furniture/SKILL.md).
+
+## Not built yet
+
+- Reading a mood board
+- Sharing a design with other people
 
 ## Docs
 
-- [Architecture](docs/architecture.md): glossary, decisions, data and sharing rules, planned layout
+- [Architecture](docs/architecture.md): glossary, decisions, data and sharing rules, and what to know about Pascal
 - [Making a furniture model](.claude/skills/model-furniture/SKILL.md)
 - [Rules for coding agents](AGENTS.md)
 
@@ -31,3 +66,5 @@ The floor plan is a starting point. Measure the flat after key collection before
 ## License
 
 The code is released under the [MIT License](LICENSE). Third-party packages and 3D models keep their own licences.
+
+The oak, floorboard, linen, bouclé, jute and plaster textures are from [Poly Haven](https://polyhaven.com), released under CC0. The tile textures were made for this project.
