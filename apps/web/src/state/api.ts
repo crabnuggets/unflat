@@ -1,0 +1,32 @@
+import type { Design, DesignSummary, Flat, Item, NewItem } from '../model/schema.ts'
+
+export class SaveConflict extends Error {}
+
+async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    keepalive,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const value = await response.json()
+  if (response.status === 409) throw new SaveConflict(value.error)
+  if (!response.ok) throw new Error(value.error)
+  return value
+}
+
+export interface Home {
+  flats: Flat[]
+  designs: DesignSummary[]
+  items: Item[]
+}
+
+export const api = {
+  home: () => call<Home>('GET', '/api/home'),
+  design: (id: string) => call<{ design: Design; version: number }>('GET', `/api/designs/${id}`),
+  save: (design: Design, base: number, leaving = false) =>
+    call<{ version: number }>('PUT', `/api/designs/${design.id}`, { design, base }, leaving),
+  remove: (id: string) => call('DELETE', `/api/designs/${id}`),
+  restore: (id: string) => call<{ design: Design; version: number }>('POST', `/api/designs/${id}/restore`),
+  addItem: (item: NewItem) => call<Item>('POST', '/api/items', item),
+}

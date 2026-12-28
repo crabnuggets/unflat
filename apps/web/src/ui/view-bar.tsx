@@ -1,0 +1,52 @@
+import { Box, Footprints, Maximize, Square } from 'lucide-react'
+import { frame, selectedRoom, setView, useStore, type View, walkIn } from '../state/store.ts'
+
+const VIEWS: { id: View; name: string; icon: typeof Box }[] = [
+  { id: 'overview', name: 'Overview', icon: Box },
+  { id: 'plan', name: 'Plan', icon: Square },
+  { id: 'walk', name: 'Walk', icon: Footprints },
+]
+
+const clock = (minutes: number) =>
+  new Date(2000, 0, 1, 0, minutes).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' })
+
+export function ViewBar() {
+  const view = useStore((s) => s.view)
+  const minutes = useStore((s) => s.minutes)
+  const comparing = useStore((s) => s.comparison !== null)
+  if (comparing) return null
+
+  const show = (next: View) => (next === 'walk' ? walkIn(selectedRoom()) : setView(next))
+
+  return (
+    <div className="view-bar">
+      <div className="views" role="group" aria-label="View">
+        {VIEWS.map(({ id, name, icon: Icon }) => (
+          <button type="button" key={id} aria-pressed={view === id} onClick={() => show(id)}>
+            <Icon size={17} aria-hidden="true" /> {name}
+          </button>
+        ))}
+      </div>
+      {view !== 'walk' && (
+        <button type="button" className="icon-button" aria-label="Fit to the view" title="Fit to the view" onClick={frame}>
+          <Maximize size={17} />
+        </button>
+      )}
+      {view === 'walk' && (
+        <label className="clock">
+          <span className="unseen">Time of day</span>
+          <input
+            type="range"
+            min={6 * 60}
+            max={23 * 60}
+            step={15}
+            value={minutes}
+            aria-valuetext={clock(minutes)}
+            onChange={(e) => useStore.setState({ minutes: e.target.valueAsNumber })}
+          />
+          <output>{clock(minutes)}</output>
+        </label>
+      )}
+    </div>
+  )
+}
