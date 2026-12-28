@@ -21,4 +21,4 @@ function mainCheckout() {
   }
 }
 
-export const dataDir = () => resolve(process.env.UNFLAT_DATA ?? join(mainCheckout(), 'data'))
+export const dataDir = () => resolve(process.env.UNFLAT_DATA || join(mainCheckout(), 'data'))
