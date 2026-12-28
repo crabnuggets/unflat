@@ -1,6 +1,6 @@
 # Unflat
 
-Unflat is a to-scale 3D model of a BTO flat that you can walk through in the browser. It is for planning the interior: furnish a few designs, swap one sofa for another in the same spot, and compare how they look.
+Unflat is a to-scale 3D model of a BTO flat that you can walk through in the browser. It is for planning the interior: furnish a few designs, swap one sofa for another in the same spot, and compare how the designs look.
 
 It runs on your own computer. Your floor plan, designs and furniture stay in `data/`, which is not in Git.
 
@@ -22,7 +22,8 @@ With no data it opens a made-up one-bedroom flat. The flat is empty until you [b
 
 - **Overview** shows the whole flat from a corner. **Plan** looks straight down and shows sizes and clearances. **Walk** puts you in the room at eye level, with a slider for the time of day.
 - Click a room on the small plan to go there, or click a piece of furniture to select it. Drag a piece to move it. It snaps to walls and warns you when it does not fit.
-- Each place for a piece is a spot, such as "Sofa". A spot holds several options, and switching between them never moves the spot. You can compare two options side by side.
+- Each place for a piece is a spot, such as "Sofa". A spot holds several options, and switching between them never moves the spot. Point at an option to see it in place before you choose it.
+- Open the menu on the design's name to compare two designs side by side.
 - If you only know the size of a piece, add it by its width, depth and height. It shows as a plain box until it is modelled.
 - Your changes save as you make them. Copy a design to try something without losing the original.
 

@@ -22,7 +22,7 @@ Keep photos and Blender files in `data/`, which is not in Git. A script may say 
 - **`fits`.** Reuse the word that similar items use, such as `sofa`. Otherwise it cannot be swapped with them.
 - **Finishes.** Colours come from the app, in [`finishes.ts`](../../../apps/web/src/model/finishes.ts), so models hold no textures. Add a new finish there and in `kit.py`.
 - **Parts.** Make a separate slot for each part someone may want in another finish, such as legs and seat. The app shows slot names to the user.
-- **Thin sheets.** The app only draws the front of a face. Give cloth and leaves a back with `both_sides`.
+- **Thin sheets.** The app only draws the front of a face. Give cloth and leaves a back with `both_sides` from `furniture/_forms.py`.
 - **Size.** The build stops if the piece is more than 3 mm off its locked size. Fix the shape, never the size. Aim for under 5 MB.
 
 ## Build it

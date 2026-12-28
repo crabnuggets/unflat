@@ -21,4 +21,8 @@ function mainCheckout() {
   }
 }
 
-export const dataDir = () => resolve(process.env.UNFLAT_DATA || join(mainCheckout(), 'data'))
+export function dataDir() {
+  const { UNFLAT_DATA, INIT_CWD = '.' } = process.env
+  // pnpm runs this in apps/web, but a path is typed where the command was.
+  return UNFLAT_DATA ? resolve(INIT_CWD, UNFLAT_DATA) : join(mainCheckout(), 'data')
+}

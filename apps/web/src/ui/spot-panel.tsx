@@ -1,5 +1,5 @@
 import { Copy, ExternalLink, Eye, EyeOff, Plus, RotateCcw, RotateCw, Trash2, X } from 'lucide-react'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { itemOf, normal, problems, roomOf } from '../model/layout.ts'
 import type { Spot } from '../model/schema.ts'
 import {
@@ -14,6 +14,7 @@ import {
   select,
   useStore,
 } from '../state/store.ts'
+import { NameField } from './name-field.tsx'
 import { NumberField } from './number-field.tsx'
 import { choicesFor, Swatches } from './swatches.tsx'
 import { size, Thumb } from './thumb.tsx'
@@ -40,11 +41,11 @@ function Open({ spot }: { spot: Spot }) {
     <>
       <header className="panel-head">
         <div>
-          <input
+          <NameField
             className="name-field"
-            aria-label="Name"
+            label="Name"
             value={spot.name}
-            onChange={(e) => e.target.value && changeSpot(spot.id, { name: e.target.value }, `name ${spot.id}`)}
+            onChange={(name) => changeSpot(spot.id, { name }, `name ${spot.id}`)}
           />
           {room && (
             <button type="button" className="link" onClick={() => select({ kind: 'room', id: room.id })}>
@@ -170,6 +171,7 @@ function Options({ spot }: { spot: Spot }) {
   const flat = useStore((s) => s.flat)!
   const items = useStore((s) => s.items)
   const wait = useRef(0)
+  useEffect(() => () => clearTimeout(wait.current), [])
   const fits = useMemo(
     () => new Map(spot.candidates.map((c) => [c, problems({ ...spot, selected: c, hidden: false }, flat, design, items)[0]])),
     [spot, flat, design, items],

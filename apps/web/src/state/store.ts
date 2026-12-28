@@ -115,21 +115,20 @@ async function write() {
 /** Saves any unsaved changes and waits until they are stored. */
 export async function flush() {
   clearTimeout(timer)
-  while (running) await running
-  if (!['waiting', 'failed'].includes(get().saving)) return
-  running = write().finally(() => {
-    running = null
-  })
-  await running
+  if (get().saving === 'failed') set({ saving: 'waiting' })
+  // A change made during a save needs another one.
+  while (running || get().saving === 'waiting') {
+    running ??= write().finally(() => {
+      running = null
+    })
+    await running
+  }
 }
 
 function saveSoon() {
   if (get().saving !== 'conflict') set({ saving: 'waiting' })
   clearTimeout(timer)
-  timer = window.setTimeout(async () => {
-    await flush()
-    if (get().saving === 'waiting') saveSoon()
-  }, 500)
+  timer = window.setTimeout(flush, 500)
 }
 
 window.addEventListener('pagehide', () => {
@@ -141,7 +140,18 @@ window.addEventListener('pagehide', () => {
 export async function reload() {
   const id = get().design!.id
   const { design, version } = await api.design(id)
-  set({ design, version, past: [], future: [], saving: 'saved' })
+  show(design, version)
+}
+
+/** The list of designs, with this one under its current name. */
+const listed = ({ id, name }: Design) => get().designs.map((d) => (d.id === id ? { ...d, name } : d))
+
+function show(design: Design, version: number) {
+  localStorage.setItem(LAST, design.id)
+  const { selection } = get()
+  const kept = selection?.kind === 'room' || design.spots.some((s) => s.id === selection?.id)
+  const designs = listed(design)
+  set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, selection: kept ? selection : null })
 }
 
 // Editing
@@ -170,6 +180,7 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   lastMerge = { key: '', at: 0 }
   set({
     design: target,
+    designs: listed(target),
     [from]: state[from].slice(0, -1),
     [to]: [...state[to], state.design],
     selection: gone ? null : selection,
@@ -314,32 +325,34 @@ export function walkIn(room: string | null) {
 
 // Designs
 
+let opening = 0
+
+/** Opens a design, unless the open one has changes that cannot be saved. */
 export async function openDesign(id: string) {
-  await flush()
-  if (get().saving === 'conflict' || get().saving === 'failed') return
+  const turn = ++opening
+  if (get().design?.id === id) return
   const { design, version } = await api.design(id)
-  localStorage.setItem(LAST, id)
-  const selection = get().selection
-  const kept = selection?.kind === 'room' || design.spots.some((s) => s.id === selection?.id)
-  set({ design, version, past: [], future: [], saving: 'saved', trying: null, selection: kept ? selection : null })
+  await flush()
+  if (turn === opening && get().saving === 'saved') show(design, version)
 }
 
 export async function duplicateDesign(name: string) {
-  await flush()
-  const { design, designs } = get()
+  const { design } = get()
   if (!design) return
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'design'
   const copy: Design = { ...design, id: `${slug}-${Date.now().toString(36)}`, name }
   const { version } = await api.save(copy, 0)
   const { id, flat, summary } = copy
-  set({ designs: [...designs, { id, flat, name, summary, version, updatedAt: new Date().toISOString() }] })
-  await openDesign(id)
+  set({ designs: [...get().designs, { id, flat, name, summary, version, updatedAt: new Date().toISOString() }] })
+  // The copy holds every change, so it can be opened even if the original could not be saved.
+  opening++
+  await flush()
+  show(copy, version)
 }
 
 export function renameDesign(name: string) {
-  const id = get().design!.id
   edit((d) => ({ ...d, name }), 'rename')
-  set({ designs: get().designs.map((d) => (d.id === id ? { ...d, name } : d)) })
+  set({ designs: listed(get().design!) })
 }
 
 export async function deleteDesign(id: string) {
@@ -348,12 +361,13 @@ export async function deleteDesign(id: string) {
   const other = designs.find((d) => d.id !== id)
   if (!gone || !other) return
   if (design?.id === id) await openDesign(other.id)
+  if (get().design?.id === id) return
   await api.remove(id)
   const back = async () => {
     await api.restore(id)
-    set({ designs })
+    set({ designs: get().designs.toSpliced(designs.indexOf(gone), 0, gone) })
   }
-  set({ designs: designs.filter((d) => d.id !== id), notice: { text: `Deleted ${gone.name}`, undo: back } })
+  set({ designs: get().designs.filter((d) => d.id !== id), notice: { text: `Deleted ${gone.name}`, undo: back } })
 }
 
 /** The design as drawn: the saved one, with the option being tried in place. */

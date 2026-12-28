@@ -40,12 +40,15 @@ export function standingOn(design: Design, id: string): Spot[] {
   return direct.flatMap((s) => [s, ...standingOn(design, s.id)])
 }
 
+/** Whether you can walk through it. A window can reach the floor too. */
+const isDoorway = (o: Opening) => o.kind !== 'window' && o.sill === 0
+
 /** The solid parts of a wall at floor level, leaving out doorways. */
 export function solidParts(flat: Flat, wall: Wall): Point[][] {
   const { length } = wallAxes(wall)
   const half = wall.thickness / 2
   const doors = flat.openings
-    .filter((o) => o.wall === wall.id && o.sill === 0)
+    .filter((o) => o.wall === wall.id && isDoorway(o))
     .sort((a, b) => a.at - b.at)
   const parts: Point[][] = []
   let from = 0
@@ -92,7 +95,7 @@ export function doorSweep(flat: Flat, o: Opening): Point[] | null {
 /** The floor just inside and outside a doorway, which has to stay clear to walk through. */
 export function threshold(flat: Flat, o: Opening): Point[] | null {
   const wall = flat.walls.find((w) => w.id === o.wall)
-  if (!wall || o.sill > 0) return null
+  if (!wall || !isDoorway(o)) return null
   const [half, deep] = [o.width / 2 - 60, wall.thickness / 2 + 450]
   return [onWall(wall, o.at - half, -deep), onWall(wall, o.at + half, -deep), onWall(wall, o.at + half, deep), onWall(wall, o.at - half, deep)]
 }

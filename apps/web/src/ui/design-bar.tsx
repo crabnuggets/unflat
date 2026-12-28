@@ -12,6 +12,7 @@ import {
   useStore,
 } from '../state/store.ts'
 import { startComparing } from './compare.tsx'
+import { NameField } from './name-field.tsx'
 
 const SAVING = { saved: 'Saved', waiting: 'Saving', saving: 'Saving', failed: 'Not saved', conflict: 'Not saved' }
 
@@ -117,11 +118,7 @@ export function DesignBar() {
           </ul>
           <label className="rename">
             Name of this design
-            <input
-              value={design.name}
-              maxLength={60}
-              onChange={(e) => e.target.value.trim() && renameDesign(e.target.value)}
-            />
+            <NameField value={design.name} onChange={renameDesign} />
           </label>
           <button
             type="button"
