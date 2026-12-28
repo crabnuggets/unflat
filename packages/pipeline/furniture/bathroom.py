@@ -18,21 +18,20 @@ def chrome():
 
 
 def pan(width, front, back, z, square=5.0, count=64):
-    """A toilet-shaped ring: a half ellipse at the front, running into a squared-off back.
+    """A toilet-shaped ring: a rounded front running into a squared-off back.
 
     `front` and `back` are the y limits. A higher `square` gives tighter back corners.
     """
-    # The widest point sits where the ellipse ends, two thirds of the way back.
+    # The widest point sits just behind the middle.
     middle = front + (back - front) * 0.56
     ring = []
     for i in range(count):
         a = math.tau * i / count
         c, s = math.cos(a), math.sin(a)
-        if s <= 0:
-            ring.append((width / 2 * c, middle + (middle - front) * s, z))
-        else:
-            p = 2 / square
-            ring.append((width / 2 * math.copysign(abs(c) ** p, c), middle + (back - middle) * abs(s) ** p, z))
+        # A little fuller than a true ellipse at the front, which would look pointed.
+        p = 2 / (square if s > 0 else 2.3)
+        reach = back - middle if s > 0 else front - middle
+        ring.append((width / 2 * math.copysign(abs(c) ** p, c), middle + reach * abs(s) ** p, z))
     return ring
 
 
@@ -149,6 +148,8 @@ def basin(width, depth, top, y, material, edge=14, deep=120, back=78):
     loft(
         "basin",
         [
+            # Open underneath, or the slab would close off the bowl.
+            rounded(bowl_w, bowl_d, r, top - thick, dip),
             rounded(width - 4, depth - 4, 8, top - thick, at),
             rounded(width, depth, edge, top - thick + 3, at),
             rounded(width, depth, edge, top - 5, at),
@@ -164,6 +165,7 @@ def basin(width, depth, top, y, material, edge=14, deep=120, back=78):
             rounded(70, 60, 30, top - deep, dip),
         ],
         material,
+        caps=(False, True),
         angle=60,
     )
     return dip[1], top - deep
@@ -196,7 +198,7 @@ def vanity(item, wood_fronts):
     for i, z in enumerate(((z0, split), (split + rail, z1 - rail))):
         cell(f"drawer{i}", (inside[0] + 1.5, inside[1] - 1.5), (face + 1, face + 19), (z[0] + 1.5, z[1]), fronts, grain="x")
         cell(f"rail{i}", inside, (face + 26, face + 34), (z[1] - 14, z[1] + rail), accent, radius=0, grain="x")
-        cell(f"box{i}", (inside[0] + 10, inside[1] - 10), (face + 34, face + 60), (z[0] + 6, z[1] - 4), body, radius=0)
+        cell(f"box{i}", (inside[0] + 10, inside[1] - 10), (face + 34, face + 40), (z[0] + 6, z[1] - 4), body, radius=0)
 
     bowl_y, floor = basin(w, d, top, 0, white, deep=112)
     lathe("drain", [(0, 3), (15, 3), (18, 2), (21, 0), (21, -2)], (0, bowl_y, floor), metal, sides=32)
@@ -244,7 +246,7 @@ def mirror_cabinet(item):
     inner = half - board
     for s in (-1, 1):
         x = sorted((s * 1.5, s * (inner - 2)))
-        # The doors hang 14 mm low of the frame, so they can be pulled open from underneath.
+        # A gap below the doors leaves room for fingers to pull them open.
         cell(f"door{s}", x, (face + 7, face + 22), (board + 14, h - board - 2), body, radius=1)
         cell(f"mirror{s}", x, (face + 4, face + 8), (board + 14, h - board - 2), glass, radius=1.5)
 
