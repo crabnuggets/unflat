@@ -71,7 +71,7 @@ def bed_king_oak(item):
     note="For a 910 x 1900 mattress.",
 )
 def bed_single_oak(item):
-    oak_bed(item, 910, "linen-clay", thick=22, pillows=1, small=1)
+    oak_bed(item, 910, "linen-clay", thick=22, pillows=1, small=1, lean=47)
 
 
 @furniture(
@@ -96,7 +96,7 @@ def bed_queen_linen(item):
         cushion(f"panel{i}", (each + 2, 74, h - 270), (x, back - 77, 270), fabric, radius=30, puff=11, cuts=5)
     rail = 66
     for s in (-1, 1):
-        box(f"side{s}", (rail, d - 70, rail_top - foot), (s * (w - rail) / 2, -35, foot), fabric, radius=22, segments=5)
+        box(f"side{s}", (rail, d - 114, rail_top - foot), (s * (w - rail) / 2, -5, foot), fabric, radius=22, segments=5)
         for y in (-d / 2 + 110, d / 2 - 110):
             cylinder(f"leg{s}{y}", 22, foot + 6, (s * (w / 2 - 90), y, 0), wood, top=30, sides=28)
     box("foot", (w, rail, rail_top - foot), (0, -d / 2 + rail / 2, foot), fabric, radius=22, segments=5)
@@ -140,7 +140,7 @@ def daybed_oak(item):
     top = 400
     cushion("mattress", (1900, 906, top - base - 78), (0, -5, base + 78), fabric, radius=38, puff=7, cuts=10)
     for i in (-1, 0, 1):
-        cushion(f"back{i}", (606, 150, 330), (i * 612, y_back - 100, top - 6), fabric, radius=58, puff=20, rot=(-8, 0, 0), cuts=9)
+        cushion(f"back{i}", (606, 150, 300), (i * 612, y_back - 100, top - 6), fabric, radius=58, puff=20, rot=(-8, 0, 0), cuts=9)
     for s in (-1, 1):
         r, half = 88, 330
         roll = [(0, -half), (r * 0.62, -half + 4), (r * 0.9, -half + 18), (r, -half + 46)]

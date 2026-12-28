@@ -37,8 +37,11 @@ def _walls(limits, top):
     return made
 
 
-def _settle(cloth, obstacles, gap, stiffness, spare, columns, folded=False, frames=50):
-    """Drop the sheet onto the obstacles and return the rows of points it settles into, in mm."""
+def _settle(cloth, obstacles, gap, stiffness, spare, columns, reach, folded=False, frames=50):
+    """Drop the sheet onto the obstacles and return the rows of points it settles into, in mm.
+
+    `reach` is the furthest |x| and the lowest y it may end up at.
+    """
     for obj in obstacles:
         obj.modifiers.new("hit", "COLLISION")
         obj.collision.thickness_outer = mm(2)
@@ -61,6 +64,8 @@ def _settle(cloth, obstacles, gap, stiffness, spare, columns, folded=False, fram
         obj.modifiers.remove(obj.modifiers["hit"])
     points = _relax([v.co * 1000 for v in cloth.data.vertices], columns)
     bpy.data.objects.remove(cloth)
+    # Corners can slip out between two walls as they close.
+    points = [Vector((max(-reach[0], min(reach[0], p.x)), max(reach[1], p.y), p.z)) for p in points]
     return [points[i : i + columns] for i in range(0, len(points), columns)]
 
 
@@ -78,7 +83,7 @@ def _relax(points, columns, rounds=5):
     return points
 
 
-def soft_pillow(name, size, at, material, lean=0, turn=0, cuts=18):
+def soft_pillow(name, size, at, material, lean=0, turn=0, cuts=16):
     """A plump pillow with uneven stuffing. `at` is where the middle of its lower edge rests."""
     obj = pillow(name, size, (0, 0, -size[2] / 2), material, cuts=cuts, sag=0.12)
     seed = Vector((sum(map(ord, name)) * 0.37, 0, 0))
@@ -94,7 +99,7 @@ def soft_pillow(name, size, at, material, lean=0, turn=0, cuts=18):
     return place(obj, (at[0], at[1] + reach * math.cos(tilt), at[2] + rise), (lean, 0, turn))
 
 
-def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, pillows=2, small=2):
+def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, pillows=2, small=2, lean=58):
     """Add a mattress, a turned-down duvet, a throw across the foot and pillows.
 
     `mattress` is (width, length, height, y of its centre) and `top` is the height of its upper face.
@@ -106,8 +111,9 @@ def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, 
     base = cushion("mattress", (width, length, height), (0, middle, top - height), bedding, radius=45, puff=6, cuts=6)
     ledge = box("ledge", (2 * limits[0], length + 200, rail_top), (0, middle, 0), base.data.materials[0], radius=0)
 
-    step, wool = 30, 9
-    walls = _walls((limits[0] - thick / 2 - wool - 3, limits[1] + thick / 2 + wool + 3), top + 200)
+    step, wool = 32, 9
+    reach = limits[0] - thick / 2 - wool - 3, limits[1] + thick / 2 + wool + 3
+    walls = _walls(reach, top + 200)
     fold, back, bend = head - 500, 300, 24
     half = round((width / 2 + hang) / step)
     flat = fold - (foot - hang)
@@ -125,12 +131,13 @@ def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, 
         ripple = 5 * noise.noise(Vector((i * 0.21, 3.1, 0)))
         rows.append([(c * step, y, top + 26 + z + ripple) for c in range(-half, half + 1)])
     sheet = _sheet("duvet-sheet", rows, bedding)
-    settled = _settle(sheet, [base, ledge, *walls], thick / 2, 3, 0.02, 2 * half + 1, folded=True)
+    settled = _settle(sheet, [base, ledge, *walls], thick / 2, 3, 0.02, 2 * half + 1, reach, folded=True)
     duvet = padded("duvet", settled, thick, bedding, underside=False, step=step)
 
     for wall in walls:
         bpy.data.objects.remove(wall)
-    walls = _walls((limits[0] - wool / 2 - 1, limits[1] + wool / 2 + 1), top + 200)
+    reach = limits[0] - wool / 2 - 1, limits[1] + wool / 2 + 1
+    walls = _walls(reach, top + 200)
     crown = max(v.co.z for v in duvet.data.vertices if v.co.y < mm(foot + 700)) * 1000
     half = round((width / 2 + hang * 0.8) / step)
     rows = [
@@ -138,7 +145,7 @@ def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, 
         for r in range(round(430 / step) + 1)
     ]
     sheet = _sheet("throw-sheet", rows, accent)
-    settled = _settle(sheet, [duvet, ledge, *walls], wool / 2 + 2, 0.6, 0.02, 2 * half + 1)
+    settled = _settle(sheet, [duvet, ledge, *walls], wool / 2 + 2, 0.6, 0.02, 2 * half + 1, reach)
     padded("throw", settled, wool, accent, underside=False, step=step)
     for helper in (*walls, ledge):
         bpy.data.objects.remove(helper)
@@ -146,7 +153,7 @@ def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, 
     wide = min(720, width / pillows - 30)
     for i in range(pillows):
         x = (i - (pillows - 1) / 2) * (width / pillows - 10)
-        soft_pillow(f"pillow{i}", (wide, 470, 170), (x, head - 285, top), bedding, lean=58, turn=(-2, 3)[i % 2])
+        soft_pillow(f"pillow{i}", (wide, 470, 170), (x, head - 285, top), bedding, lean=lean, turn=(-2, 3)[i % 2])
     for i in range(small):
         x = (i - (small - 1) / 2) * width / pillows * 0.72 + 14
-        soft_pillow(f"small{i}", (460, 400, 140), (x, head - 420, top), accent if i == small - 1 else bedding, lean=52, turn=(4, -5)[i % 2])
+        soft_pillow(f"small{i}", (460, 400, 140), (x, head - 420, top), accent if i == small - 1 else bedding, lean=lean - 6, turn=(4, -5)[i % 2])
