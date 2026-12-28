@@ -18,7 +18,7 @@ Unflat is a to-scale 3D model of a BTO flat that you can walk through in the bro
 |---|---|---|
 | Interactive view | Browser app: TypeScript, React, React Three Fiber | Blender does not suit walking around and swapping furniture |
 | Editor | [Pascal](https://github.com/pascalorg/editor) npm packages, pinned to an exact version | MIT licensed, and already has walls, openings, materials and an MCP server |
-| Fork Pascal? | No | GitHub forks of public repos cannot be private, and Pascal changes often |
+| Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages and plugin system cover what Unflat needs |
 | Furniture models | Claude + Blender first, [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) for soft or sculpted shapes | Exact dimensions, easy to edit, no per-model fee |
 | Model format | GLB | Every modelling method can export it |
 | Local storage | SQLite and files in `data/` | Free and private |
