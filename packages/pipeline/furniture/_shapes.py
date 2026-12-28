@@ -90,3 +90,34 @@ def bend(points, radius, steps=8):
 def pipe(name, points, radius, material, corner=0, sides=16):
     """A straight-sided tube along a path whose corners are rounded by `corner`."""
     return tube(name, bend(points, corner) if corner else points, radius, material, curved=False, sides=sides)
+
+
+def drape(name, width, at, radius, hang, material, thick=5, ripple=7, folds=3):
+    """Cloth over a rod along X. `at` is the rod's centre; `hang` is the drop in front of and behind it."""
+    front, back = hang
+    path = [(-radius, -front * i / 8, i / 8) for i in range(8, 0, -1)]
+    path += [(-radius * math.cos(a), radius * math.sin(a), 0) for a in (math.pi * i / 10 for i in range(11))]
+    path += [(radius, -back * i / 8, i / 8) for i in range(1, 9)]
+    bm = bmesh.new()
+    across = 24
+    grid = []
+    for y, z, slack in path:
+        row = []
+        for i in range(across + 1):
+            t = i / across
+            # Folds deepen away from the rod, and only ever push outwards.
+            wave = slack * ripple * (0.5 + 0.5 * math.sin(math.tau * folds * t + (0 if y < 0 else 2)))
+            x = (t - 0.5) * width * (1 - 0.03 * slack)
+            row.append(bm.verts.new((mm(x), mm(y + math.copysign(wave, y)), mm(z))))
+        grid.append(row)
+    for a, b in zip(grid, grid[1:]):
+        for i in range(across):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    obj = _object(name, bm, material)
+    mod = obj.modifiers.new("thickness", "SOLIDIFY")
+    mod.thickness = mm(thick)
+    mod.offset = 0
+    apply_modifiers(obj)
+    smooth(obj, 60)
+    uv(obj, "z")
+    return place(obj, at)
