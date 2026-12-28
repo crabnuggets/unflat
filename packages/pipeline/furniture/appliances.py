@@ -190,7 +190,7 @@ def aircon(item):
     slope = [(-209, 55), (-152, 15)]
     (ya, za), (yb, zb) = slope
     extrude_x("outlet", [(ya + 2, za - 3), (yb, zb - 2), (yb + 6, zb + 8), (ya + 8, za + 6)], w - 60, dark)
-    extrude_x("louvre", [(ya + 1, za - 7), (ya - 2, za - 2), (ya + 3, za + 0), (yb - 5, zb + 1), (yb - 5, zb - 3), (yb - 12, zb - 3)], w - 76, body, radius=0.8)
+    extrude_x("louvre", [(ya + 1, za - 7), (ya - 2, za - 2), (ya + 3, za + 0), (yb - 5, zb + 1), (yb - 5, zb - 3), (yb - 12, zb - 3)], w - 62, body, radius=0.8)
     # The seam of the lift-up front panel, and the intake grille on top.
     cell("seam", (-w / 2 + 11, w / 2 - 11), (-d - 0.4, -d + 6), (99, 101), dark, radius=0)
     for i in range(9):
