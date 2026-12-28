@@ -31,11 +31,19 @@ unknown = set(args.ids) - set(kit.CATALOGUE)
 if unknown:
     raise SystemExit(f"No such item: {', '.join(sorted(unknown))}")
 
+failed = []
 for item_id in args.ids or sorted(kit.CATALOGUE):
     item, build = kit.CATALOGUE[item_id]
     kit.reset()
-    build(item)
-    kit.export(item, args.out)
+    try:
+        build(item)
+        kit.export(item, args.out)
+    except (Exception, SystemExit) as error:
+        failed.append(f"{item_id}: {error}")
+        continue
     if args.preview:
         kit.render(item, args.preview / f"{item_id}.png")
         kit.render(item, args.preview / f"{item_id}-back.png", view=(0.9, 0.8, 0.7), size=(600, 450), samples=24)
+
+if failed:
+    raise SystemExit("Not built:\n" + "\n".join(failed))
