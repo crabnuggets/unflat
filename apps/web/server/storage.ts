@@ -1,0 +1,129 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { Design, type DesignSummary, Flat, Item } from '../src/model/schema.ts'
+
+export class NotFound extends Error {}
+
+/** Someone saved a newer version than the one being replaced. */
+export class Conflict extends Error {}
+
+/** All loading and saving goes through here, so a cloud store can replace it. */
+export class Storage {
+  readonly models: string
+  private readonly db: DatabaseSync
+
+  constructor(dir: string) {
+    this.models = join(dir, 'models')
+    mkdirSync(this.models, { recursive: true })
+    this.db = new DatabaseSync(join(dir, 'unflat.db'))
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS flats (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS designs (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, flat TEXT NOT NULL REFERENCES flats(id),
+        data TEXT NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL, deleted_at TEXT
+      );
+    `)
+  }
+
+  close() {
+    this.db.close()
+  }
+
+  flats(): Flat[] {
+    return this.db
+      .prepare('SELECT data FROM flats ORDER BY updated_at DESC')
+      .all()
+      .map((row) => Flat.parse(JSON.parse(row.data as string)))
+  }
+
+  saveFlat(flat: Flat) {
+    this.db
+      .prepare(
+        `INSERT INTO flats (id, owner, data, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, data = excluded.data, updated_at = excluded.updated_at`,
+      )
+      .run(flat.id, flat.owner, JSON.stringify(flat), new Date().toISOString())
+  }
+
+  designs(): DesignSummary[] {
+    return this.db
+      .prepare('SELECT data, version, updated_at FROM designs WHERE deleted_at IS NULL ORDER BY created_at, id')
+      .all()
+      .map((row) => {
+        const { id, flat, name, summary } = Design.parse(JSON.parse(row.data as string))
+        return { id, flat, name, summary, version: row.version as number, updatedAt: row.updated_at as string }
+      })
+  }
+
+  design(id: string): { design: Design; version: number } {
+    const row = this.db.prepare('SELECT data, version FROM designs WHERE id = ? AND deleted_at IS NULL').get(id)
+    if (!row) throw new NotFound(`No design called ${id}`)
+    return { design: Design.parse(JSON.parse(row.data as string)), version: row.version as number }
+  }
+
+  /** Save over version `base`, or create the design when `base` is 0. Returns the new version. */
+  saveDesign(design: Design, base: number): number {
+    const now = new Date().toISOString()
+    const data = JSON.stringify(design)
+    if (base === 0) {
+      if (this.db.prepare('SELECT 1 FROM designs WHERE id = ?').get(design.id))
+        throw new Conflict(`There is already a design called ${design.id}`)
+      this.db
+        .prepare(
+          'INSERT INTO designs (id, owner, flat, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
+        )
+        .run(design.id, design.owner, design.flat, data, now, now)
+      return 1
+    }
+    const { changes } = this.db
+      .prepare(
+        `UPDATE designs SET data = ?, version = version + 1, updated_at = ?
+         WHERE id = ? AND version = ? AND deleted_at IS NULL`,
+      )
+      .run(data, now, design.id, base)
+    if (changes === 0) {
+      this.design(design.id)
+      throw new Conflict('This design was changed somewhere else')
+    }
+    return base + 1
+  }
+
+  /** Hides a design. The row is kept, so it can be restored. */
+  deleteDesign(id: string) {
+    this.design(id)
+    this.db.prepare('UPDATE designs SET deleted_at = ? WHERE id = ?').run(new Date().toISOString(), id)
+  }
+
+  restoreDesign(id: string) {
+    this.db.prepare('UPDATE designs SET deleted_at = NULL WHERE id = ?').run(id)
+    return this.design(id)
+  }
+
+  /** Items whose model is present. One unreadable file must not hide the rest. */
+  items(): Item[] {
+    return readdirSync(this.models)
+      .filter((file) => file.endsWith('.json') && existsSync(join(this.models, file.replace(/json$/, 'glb'))))
+      .flatMap((file) => {
+        try {
+          return [Item.parse(JSON.parse(readFileSync(join(this.models, file), 'utf8')))]
+        } catch (error) {
+          console.warn(`Skipped ${file}: ${(error as Error).message}`)
+          return []
+        }
+      })
+  }
+
+  addItem(item: Item, model: Uint8Array) {
+    const path = join(this.models, item.id)
+    if (existsSync(`${path}.json`)) throw new Conflict(`There is already an item called ${item.id}`)
+    writeFileSync(`${path}.glb`, model)
+    // The listing reads the JSON, so it is written last and in one step.
+    writeFileSync(`${path}.json.tmp`, JSON.stringify(item, null, 2))
+    renameSync(`${path}.json.tmp`, `${path}.json`)
+  }
+}
