@@ -6,8 +6,8 @@ import { loadData } from '../server/backup.ts'
 import { describeDesign, describeEdit } from '../server/describe.ts'
 import { applyChanges, Change } from '../src/model/changes.ts'
 import { misplaced, pointOf } from '../src/model/fittings.ts'
-import { distanceToEdge, toWall } from '../src/model/geometry.ts'
-import { Fitting, type Flat } from '../src/model/schema.ts'
+import { distanceToEdge, dot, minus, toWall, wallAxes } from '../src/model/geometry.ts'
+import { Fitting, type Flat, type Point } from '../src/model/schema.ts'
 import { shaped } from '../src/model/shaped.ts'
 import { trims } from '../src/scene/trim.ts'
 import { curveDesign, curveFlat, items, sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
@@ -55,6 +55,7 @@ describe('loading fittings', () => {
       fitting('in-window', 'north', 'b', 3000, { height: 1200 }),
       fitting('under-window', 'north', 'b', 3000),
       fitting('too-high', 'north', 'b', 500, { height: 2700 }),
+      fitting('under-window', 'north', 'b', 3500),
     )
     expect(misplaced(wrong)).toEqual([
       'typo: there is no wall called nroth',
@@ -62,6 +63,7 @@ describe('loading fittings', () => {
       'outside: there is no room on side b of west at 700',
       'in-window: it is in the opening living-window',
       'too-high: it is above the top of north',
+      'under-window: there is another one with this ID',
     ])
     expect(() => loaded(wrong)).toThrow('typo: there is no wall called nroth')
   })
@@ -86,12 +88,29 @@ describe('a fitting on a wall that a design curves', () => {
     expect(Math.min(...living.map((p, i) => distanceToEdge([x, y], p, living[(i + 1) % living.length]!)))).toBeLessThan(2)
   })
 
-  it('has its plate flat against the bend', () => {
+  it.each(['a', 'b'] as const)('has a flat plate on side %s of a bend, with its edges on the wall and its holes in front', (side) => {
+    const f = { ...find('on-bend'), side, gangs: 2 }
     const wall = now.walls.find((w) => w.id === 'kitchen-west')!
-    const plate = trims({ ...now, rooms: [], openings: [], fittings: [find('on-bend')] }, curveDesign)
-    const off = plate.flatMap((r) => r.corners.map(([x, , z]) => -toWall(wall, [x * 1000, z * 1000])[1] - wall.thickness / 2))
-    expect(Math.min(...off)).toBeCloseTo(-1)
-    expect(Math.max(...off)).toBeLessThan(12.5)
+    const way = side === 'a' ? 1 : -1
+    const { toA } = wallAxes(wall, f.at)
+    const plan = ([x, , z]: number[]): Point => [x! * 1000, z! * 1000]
+    const parts = trims({ ...now, rooms: [], openings: [], fittings: [f] }, curveDesign).map(({ finish, corners }) => ({
+      finish,
+      // How far each corner is from the plate's middle, straight out of the wall, and from the wall's curved face.
+      out: corners.map((c) => dot(minus(plan(c), pointOf(now, f)), toA) * way),
+      off: corners.map((c) => toWall(wall, plan(c))[1] * way - wall.thickness / 2),
+    }))
+    const fronts = (finish: string) =>
+      parts.flatMap((r) => (r.finish === finish && Math.max(...r.out) - Math.min(...r.out) < 0.01 ? [r.out[0]!] : [])).sort((p, q) => p - q)
+    const [plate, ...rockers] = fronts('lacquer-white')
+    const [edge, ...holes] = fronts('plastic-dark')
+    expect([rockers.length, holes.length]).toEqual([2, 8])
+    expect(edge).toBeLessThan(plate!)
+    expect(Math.min(...holes)).toBeGreaterThan(plate!)
+    for (const r of parts) {
+      if (Math.min(...r.out) < 0) expect(Math.min(...r.off)).toBeLessThan(0)
+      if (Math.min(...r.out) >= plate! - 0.01) expect(Math.min(...r.off)).toBeGreaterThan(0)
+    }
   })
 
   it('stays where it is when its wall is cut short at the other side of it', () => {

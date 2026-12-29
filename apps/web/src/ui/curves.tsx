@@ -28,17 +28,18 @@ export function Curves({ room }: { room: string }) {
         },
       ]
     })
-    return { walls, corners: roundable(imported, room).map(({ at, behind }) => ({ at, name: `Corner of ${name(behind)}` })) }
+    return { walls, corners: roundable(imported, room).map(({ at, behind }) => ({ at, behind, name: `Corner of ${name(behind)}` })) }
   }, [imported, room])
   const covered = coveProblems(
     flat,
     design,
     flat.rooms.find((r) => r.id === room)!,
   )
-  // A rounded corner is changed from the room outside it, but can also take a fitting from the room behind.
+  // A curve that is changed from this room can also take a fitting from the room behind it.
+  const touched = new Set([room, ...corners.map((c) => c.behind), ...walls.map((w) => w.beyond)])
   const gone = displaced(imported, flat).flatMap((f) => {
     const own = fittingRoom(imported, f)
-    return own && (own.id === room || corners.length > 0)
+    return own && touched.has(own.id)
       ? [{ id: f.id, text: `A ${f.kind} in ${own.name} has to move, because its part of the wall is gone` }]
       : []
   })

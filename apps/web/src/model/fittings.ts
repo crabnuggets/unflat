@@ -28,6 +28,7 @@ export function misplaced(flat: Flat): string[] {
   return flat.fittings.flatMap((f) => {
     const wall = wallOf(flat, f)
     const wrong = (why: string) => [`${f.id}: ${why}`]
+    if (flat.fittings.find((g) => g.id === f.id) !== f) return wrong('there is another one with this ID')
     if (!wall) return wrong(`there is no wall called ${f.wall}`)
     const { length } = wallAxes(wall)
     if (f.at < 0 || f.at > length) return wrong(`${f.wall} is ${Math.round(length)} mm long, so it cannot be at ${f.at}`)

@@ -1,6 +1,6 @@
 import { plateOf, sideOf, wallOf } from '../model/fittings.ts'
 import { metres, onWall, plus, toWall, wallAxes } from '../model/geometry.ts'
-import { roomAt } from '../model/layout.ts'
+import { hollow, roomAt } from '../model/layout.ts'
 import type { Design, Fitting, Flat, Opening, Point, Wall } from '../model/schema.ts'
 import type { Reveal } from './reveals.ts'
 
@@ -165,9 +165,13 @@ function sashes(flat: Flat, o: Opening): Reveal[] {
 /** A white plate, with a rocker for each switch, or the three holes and the switch of each socket. */
 function plate(flat: Flat, f: Fitting): Reveal[] {
   const wall = wallOf(flat, f)!
-  const block = blocks(wall, sideOf(f), f.at)
   const { width, height } = plateOf(f)
-  const back = wall.thickness / 2
+  // A plate is flat, so on a bent wall it is made on a straight one that touches the bend there.
+  const { along, length } = wallAxes(wall, f.at)
+  const [x, y] = onWall(wall, f.at, 0)
+  const ahead = (by: number): Point => [x + along[0] * by, y + along[1] * by]
+  const block = blocks({ ...wall, bend: 0, start: ahead(-f.at), end: ahead(length - f.at) }, sideOf(f))
+  const back = wall.thickness / 2 + hollow(wall, sideOf(f), width)
   const face = back + 9
   /** A box by its middle from the middle of the plate, its size, and how far it reaches from the wall. */
   const part = (finish: string, [u, y]: Point, [w, h]: Point, v: Range) =>
@@ -180,8 +184,9 @@ function plate(flat: Flat, f: Fitting): Reveal[] {
   ]
   const each = Array.from({ length: f.gangs }, (_, i) => i - (f.gangs - 1) / 2)
   return [
-    ...part('plastic-dark', [0, 0], [width + 2, height + 2], [back - 1, back + 1]),
-    ...part('lacquer-white', [0, 0], [width, height], [back - 1, face]),
+    // They start inside the wall, because the outside of a bend falls away behind their ends.
+    ...part('plastic-dark', [0, 0], [width + 2, height + 2], [back - 6, back + 1]),
+    ...part('lacquer-white', [0, 0], [width, height], [back - 6, face]),
     ...each.flatMap((n) =>
       f.kind === 'switch'
         ? rocker([(n * 66) / f.gangs, 0], [66 / f.gangs, 66])
@@ -195,9 +200,9 @@ function plate(flat: Flat, f: Fitting): Reveal[] {
   ]
 }
 
-/** Makes boxes on a wall: `u` along it, `y` up from the floor and `v` from its middle into the room, in mm. On a bent wall they face the way it does near `middle`. */
-function blocks(wall: Wall, side: number, middle = 0) {
-  const { along, toA } = wallAxes(wall, middle)
+/** Makes boxes on a wall: `u` along it, `y` up from the floor and `v` from its middle into the room, in mm. */
+function blocks(wall: Wall, side: number) {
+  const { along, toA } = wallAxes(wall)
   return (finish: string, u: Range, y: Range, v: Range): Reveal[] => {
     const at = (i: number, j: number, k: number): Vec => {
       const [x, z] = onWall(wall, u[i]!, v[k]! * side)
