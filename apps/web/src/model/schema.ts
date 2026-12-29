@@ -17,7 +17,13 @@ export const Wall = z.object({
   /** Absent means it reaches the ceiling. */
   height: z.number().positive().optional(),
 })
-export type Wall = z.infer<typeof Wall>
+/** A wall as drawn. Imported walls are straight: a design bends them, and `shaped` works out the result. */
+export type Wall = z.infer<typeof Wall> & {
+  /** How far the middle is off the straight line between the ends, in an arc. Positive is towards side `a`. */
+  bend?: number
+  /** Where it meets the next wall at a mitred corner: the corners of its end on sides `a` and `b`. */
+  mitre?: { start?: [Point, Point]; end?: [Point, Point] }
+}
 
 export const Opening = z.object({
   id: Id,
@@ -64,7 +70,7 @@ export const Flat = z.object({
   /** How it was measured, and what was assumed. */
   notes: z.array(z.string()).default([]),
 })
-export type Flat = z.infer<typeof Flat>
+export type Flat = Omit<z.infer<typeof Flat>, 'walls'> & { walls: Wall[] }
 
 export const Item = z.object({
   id: Id,
@@ -126,6 +132,15 @@ export const RoomFinish = z.object({
 })
 export type RoomFinish = z.infer<typeof RoomFinish>
 
+export const RoundedCorner = z.object({
+  /** The room that looks at the outside of the corner. */
+  room: Id,
+  /** The corner of that room's outline, as imported. */
+  at: Point,
+  radius: z.number().positive(),
+})
+export type RoundedCorner = z.infer<typeof RoundedCorner>
+
 export const Design = z.object({
   id: Id,
   owner: z.string().default('local'),
@@ -133,6 +148,11 @@ export const Design = z.object({
   name: z.string().min(1),
   summary: z.string().default(''),
   rooms: z.record(Id, RoomFinish),
+  /** The radius of the curve between the walls and the ceiling, by room. */
+  coves: z.record(Id, z.number().positive()).default({}),
+  /** How far the middle of a wall is moved to bend it, by wall. Positive is towards its side `a`. */
+  bends: z.record(Id, z.number()).default({}),
+  corners: z.array(RoundedCorner).default([]),
   doors: z.string(),
   spots: z.array(Spot),
 })

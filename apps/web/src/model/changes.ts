@@ -1,7 +1,10 @@
 import { z } from 'zod'
+import { largestCove } from './cove.ts'
 import { among, CEILINGS, choicesFor, DOORS, type Finish, FLOORS, WALLS } from './finishes.ts'
-import { type Items, itemOf, normal, place, settle, standingOn } from './layout.ts'
-import { Design, type Flat, type Item, type Point, RoomFinish, Spot } from './schema.ts'
+import { onWall, toWall } from './geometry.ts'
+import { againstWall, hungOn, type Items, itemOf, normal, place, settle, standingOn } from './layout.ts'
+import { Design, type Flat, type Item, type Point, RoomFinish, Spot, type Wall } from './schema.ts'
+import { bendable, carried, cornerKey, shaped, shapeOf } from './shaped.ts'
 
 // The app and the MCP server both change designs through here, so that they follow the same rules.
 
@@ -56,7 +59,30 @@ export function newSpot(design: Design, item: Item, position: Point, kind = item
   }
 }
 
-// Changes as data, for the MCP server
+/** Gives a design other curves, or says why the flat cannot have the one called `key`. What hangs on a wall moves with it. */
+function reshape(design: Design, curves: Partial<Pick<Design, 'bends' | 'corners'>>, imported: Flat, items: Items, key: string): Design {
+  const next = { ...design, ...curves }
+  const [before, after] = [shapeOf(imported, design), shapeOf(imported, next)]
+  const refused = after.refused.get(key)
+  if (refused) throw new Error(refused)
+  if ([...after.refused.keys()].some((other) => !before.refused.has(other))) throw new Error('It would get in the way of another curve')
+
+  const shape = (wall: Wall) => JSON.stringify([wall.start, wall.end, wall.bend])
+  return design.spots.reduce((d, spot) => {
+    const item = itemOf(spot, items)
+    const hung = item?.mount === 'wall' && !spot.on ? hungOn(spot, item, before.flat) : undefined
+    if (!item || !hung) return d
+    const wall = after.flat.walls.find((w) => w.id === hung.wall.id)
+    if (wall && shape(wall) === shape(hung.wall)) return d
+    const middle = onWall(hung.wall, toWall(hung.wall, spot.position)[0], 0)
+    const to = wall
+      ? againstWall(item, carried(imported, middle, wall), after.flat, { wall, side: hung.side })
+      : againstWall(item, spot.position, after.flat)
+    return to ? place(d, spot.id, to) : d
+  }, next)
+}
+
+// Changes as data, for the MCP server and for the changes that a flat may not allow
 
 const { id: Id, position: Position, rotation: Rotation, elevation, hidden } = Spot.shape
 const Elevation = elevation.unwrap().min(0)
@@ -96,8 +122,21 @@ export const Change = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('choose'), spot: Id, item: Id }).describe('Show this item in the spot. It becomes a candidate if it is not one.'),
   z.strictObject({ do: z.literal('paint'), spot: Id, part: z.string(), finish: z.string() }).describe('Change the finish of one part of the chosen item.'),
   z
-    .strictObject({ do: z.literal('room'), room: Id, floor: z.string().optional(), walls: z.string().optional(), ceiling: z.string().optional() })
-    .describe("Change a room's finishes."),
+    .strictObject({
+      do: z.literal('room'),
+      room: Id,
+      floor: z.string().optional(),
+      walls: z.string().optional(),
+      ceiling: z.string().optional(),
+      cove: z.number().min(0).optional().describe('The radius of the curve between the walls and the ceiling, in the finish of the ceiling. 0 for none.'),
+    })
+    .describe("Change a room's finishes or its cove."),
+  z
+    .strictObject({ do: z.literal('bend'), wall: Id, into: Id, by: z.number().min(0) })
+    .describe('Bend a wall into an arc whose middle is `by` mm into the room `into`, which is on one side of it. 0 makes it straight again. Pieces that hang on it move with it.'),
+  z
+    .strictObject({ do: z.literal('corner'), room: Id, at: Position, radius: z.number().min(0) })
+    .describe('Round an outside corner of a room. 0 makes it square again.'),
   z
     .strictObject({ do: z.literal('design'), name: Name.optional(), summary: z.string().optional(), doors: z.string().optional() })
     .describe("Change the design's name, its one-line summary, or the finish of every door."),
@@ -110,17 +149,18 @@ function allowed(finish: string, choices: Finish[], where: string) {
 }
 
 /** Applies every change in order, or throws and applies none. */
-export function applyChanges(design: Design, flat: Flat, items: Items, changes: Change[]): Design {
+export function applyChanges(design: Design, imported: Flat, items: Items, changes: Change[]): Design {
   return changes.reduce((before, change, i) => {
     try {
-      return apply(before, flat, items, change)
+      return apply(before, imported, items, change)
     } catch (error) {
       throw new Error(`Nothing was changed. Change ${i + 1} (${change.do}): ${(error as Error).message}`)
     }
   }, design)
 }
 
-function apply(design: Design, flat: Flat, items: Items, change: Change): Design {
+export function apply(design: Design, imported: Flat, items: Items, change: Change): Design {
+  const flat = shaped(imported, design)
   const spotCalled = (id: string) => {
     const spot = design.spots.find((s) => s.id === id)
     if (!spot) throw new Error(`There is no spot called ${id}`)
@@ -198,14 +238,43 @@ function apply(design: Design, flat: Flat, items: Items, change: Change): Design
       return changeSpot(design, spot.id, (s) => paint(s, items, change.part, change.finish))
     }
     case 'room': {
-      const { do: _, room, ...rest } = change
-      if (!flat.rooms.some((r) => r.id === room)) throw new Error(`There is no room called ${room}`)
+      const { do: _, room: id, cove, ...rest } = change
+      const room = flat.rooms.find((r) => r.id === id)
+      if (!room) throw new Error(`There is no room called ${id}`)
       if (rest.floor !== undefined) allowed(rest.floor, FLOORS, 'a floor')
       if (rest.walls !== undefined) allowed(rest.walls, WALLS, 'walls')
       if (rest.ceiling !== undefined) allowed(rest.ceiling, CEILINGS, 'a ceiling')
-      const finish = RoomFinish.safeParse({ ...design.rooms[room], ...rest })
-      if (!finish.success) throw new Error(`${room} has no finishes yet, so give its floor, walls and ceiling together`)
-      return { ...design, rooms: { ...design.rooms, [room]: finish.data } }
+      const next = { ...design }
+      if (Object.keys(rest).length > 0) {
+        const finish = RoomFinish.safeParse({ ...design.rooms[id], ...rest })
+        if (!finish.success) throw new Error(`${id} has no finishes yet, so give its floor, walls and ceiling together`)
+        next.rooms = { ...design.rooms, [id]: finish.data }
+      }
+      if (cove !== undefined) {
+        const most = room.kind === 'ledge' ? 0 : largestCove(flat, room)
+        if (cove > most) throw new Error(most > 0 ? `A cove in this room can be up to ${most} mm` : 'This room cannot have a cove')
+        const { [id]: _, ...others } = design.coves
+        next.coves = cove > 0 ? { ...others, [id]: cove } : others
+      }
+      return next
+    }
+    case 'bend': {
+      const { wall: id, into, by } = change
+      const wall = bendable(imported, id)
+      if (typeof wall === 'string') throw new Error(wall)
+      if (!wall.rooms.includes(into)) throw new Error(`${id} is not a wall of ${into}. It is between ${wall.rooms.join(' and ')}`)
+      const { [id]: _, ...others } = design.bends
+      const bends = by > 0 ? { ...others, [id]: into === wall.rooms[0] ? by : -by } : others
+      return reshape(design, { bends }, imported, items, id)
+    }
+    case 'corner': {
+      const { room, at, radius } = change
+      const key = cornerKey(change)
+      const same = (c: Design['corners'][number]) => cornerKey(c) === key
+      const others = design.corners.filter((c) => !same(c))
+      const now = { room, at, radius }
+      const corners = radius === 0 ? others : design.corners.some(same) ? design.corners.map((c) => (same(c) ? now : c)) : [...others, now]
+      return reshape(design, { corners }, imported, items, key)
     }
     case 'design': {
       const { do: _, ...rest } = change

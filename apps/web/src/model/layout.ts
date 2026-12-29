@@ -1,4 +1,5 @@
-import { contains, minus, onWall, overlap, plus, reach, turn, wallAxes } from './geometry.ts'
+import { coveReach } from './cove.ts'
+import { circleOf, contains, dot, minus, onWall, overlap, plus, reach, strips, toWall, turn, wallAxes } from './geometry.ts'
 import type { Design, Flat, Item, Opening, Point, Spot, Wall } from './schema.ts'
 
 export type Items = Map<string, Item>
@@ -6,7 +7,7 @@ export type Items = Map<string, Item>
 /** Things thinner than this, such as rugs, can lie under other furniture. */
 const FLAT_ON_FLOOR = 40
 /** Touching is fine, and so is a skirting's worth of overlap in a plan read from a drawing. */
-const TOLERANCE = 5
+export const TOLERANCE = 5
 
 const TUCKS_IN = new Set(['dining-chair', 'dining-bench', 'office-chair'])
 const HAS_KNEE_ROOM = new Set(['dining-table', 'desk', 'kitchen-island'])
@@ -43,24 +44,28 @@ export function standingOn(design: Design, id: string): Spot[] {
 /** Whether you can walk through it. A window can reach the floor too. */
 const isDoorway = (o: Opening) => o.kind !== 'window' && o.sill === 0
 
+/** How many straight parts follow a bent wall to within 2 mm. More would make each too short to measure an overlap in. */
+function bendParts(wall: Wall) {
+  const { radius, sweep } = circleOf(wall)
+  return Math.ceil(sweep / (2 * Math.acos(1 - 2 / radius)))
+}
+
 /** The solid parts of a wall at floor level, leaving out doorways. */
 export function solidParts(flat: Flat, wall: Wall): Point[][] {
-  const { length } = wallAxes(wall)
-  const half = wall.thickness / 2
+  const count = wall.bend ? bendParts(wall) : 1
   const doors = flat.openings
     .filter((o) => o.wall === wall.id && isDoorway(o))
     .sort((a, b) => a.at - b.at)
   const parts: Point[][] = []
   let from = 0
   const add = (to: number) => {
-    if (to - from > 1)
-      parts.push([onWall(wall, from, -half), onWall(wall, to, -half), onWall(wall, to, half), onWall(wall, from, half)])
+    if (to - from > 1) parts.push(...strips(wall, from, to, undefined, count))
   }
   for (const door of doors) {
     add(door.at - door.width / 2)
     from = door.at + door.width / 2
   }
-  add(length)
+  add(wallAxes(wall).length)
   return parts
 }
 
@@ -139,6 +144,8 @@ export function problems(spot: Spot, flat: Flat, design: Design, items: Items): 
   if (intoWall > TOLERANCE) found.push({ text: `${Math.round(intoWall)} mm into the wall`, by: intoWall })
   if (high > flat.ceilingHeight + TOLERANCE)
     found.push({ text: `${Math.round(high - flat.ceilingHeight)} mm too tall`, by: high - flat.ceilingHeight })
+  const intoCove = Math.max(0, ...coveReach(flat, design, high).map((cove) => overlap(shape, cove)))
+  if (intoCove > TOLERANCE) found.push({ text: `${Math.round(intoCove)} mm into the cove`, by: intoCove })
   if (high - low <= FLAT_ON_FLOOR) return found
 
   for (const other of design.spots) {
@@ -162,7 +169,7 @@ export function problems(spot: Spot, flat: Flat, design: Design, items: Items): 
   return found.sort((a, b) => b.by - a.by)
 }
 
-function doorName(flat: Flat, o: Opening) {
+export function doorName(flat: Flat, o: Opening) {
   if (o.kind === 'entrance-door') return 'front door'
   const wall = flat.walls.find((w) => w.id === o.wall)!
   const side = wall.thickness / 2 + 60
@@ -227,7 +234,7 @@ export function settle(spot: Spot, wanted: Point, flat: Flat, design: Design, it
   if (!isSquare(spot.rotation) || item.mount === 'ceiling') return { position: grid, rotation: spot.rotation }
 
   const shape = footprint({ ...spot, position: wanted }, item)
-  const others = wallShapes(flat).map((w) => w.shape)
+  const others = wallShapes(flat).filter((w) => !w.wall.bend).map((w) => w.shape)
   const moving = new Set([spot.id, ...standingOn(design, spot.id).map((s) => s.id)])
   for (const other of design.spots) {
     const its = itemOf(other, items)
@@ -256,25 +263,54 @@ function span(shape: Point[], axis: 0 | 1): [number, number] {
   return [Math.min(...values), Math.max(...values)]
 }
 
-/** The nearest stretch of wall facing into a room, for something that hangs on it. */
-function againstWall(item: Item, wanted: Point, flat: Flat) {
+/** How far the flat back of a piece stays off the hollow side of a bent wall, where its ends touch first. */
+function hollow(wall: Wall, side: number, width: number) {
+  if (!wall.bend || Math.sign(wall.bend) === side) return 0
+  const face = circleOf(wall).radius - wall.thickness / 2
+  return width < 2 * face ? face - Math.sqrt(face ** 2 - width ** 2 / 4) : face
+}
+
+/** The nearest stretch of wall facing into a room, for something that hangs on it. Give `only` to stay on one side of one wall. */
+export function againstWall(item: Item, wanted: Point, flat: Flat, only?: Hung) {
+  const width = item.size[0]
   let best: { position: Point; rotation: number; away: number } | null = null
-  for (const wall of flat.walls) {
-    const { length, toA } = wallAxes(wall)
-    const from = minus(wanted, wall.start)
-    const u = Math.round(from[0] * -toA[1] + from[1] * toA[0])
-    const v = from[0] * toA[0] + from[1] * toA[1]
-    const side = v >= 0 ? 1 : -1
-    const half = item.size[0] / 2
-    const at = length > item.size[0] ? Math.min(Math.max(u, half), length - half) : length / 2
-    const face = (side * wall.thickness) / 2
+  for (const wall of only ? [only.wall] : flat.walls) {
+    const { length } = wallAxes(wall)
+    // A rounded corner is too short to hang a wide piece on.
+    if (wall.bend && length < width) continue
+    const from = toWall(wall, wanted)
+    const [u, v] = [Math.round(from[0]), from[1]]
+    const side = only?.side ?? (v >= 0 ? 1 : -1)
+    const at = length > width ? Math.min(Math.max(u, width / 2), length - width / 2) : length / 2
+    const face = side * (wall.thickness / 2 + hollow(wall, side, width))
     const away = Math.hypot(u - at, v - face)
     if (best && away >= best.away) continue
     if (!roomAt(flat, onWall(wall, at, face + side * 60))) continue
-    const facing: Point = [toA[0] * side, toA[1] * side]
-    best = { position: onWall(wall, at, face), rotation: normal((Math.atan2(-facing[0], facing[1]) * 180) / Math.PI), away }
+    const { toA } = wallAxes(wall, at)
+    const degrees = (Math.atan2(-toA[0] * side, toA[1] * side) * 180) / Math.PI
+    // Half a degree matters over the width of a shelf, and a bent wall faces every way.
+    best = { position: onWall(wall, at, face), rotation: wall.bend ? (Math.round(degrees * 10) / 10 + 360) % 360 : normal(degrees), away }
   }
   return best && { position: best.position.map(Math.round) as Point, rotation: best.rotation }
+}
+
+/** One side of a wall. */
+interface Hung {
+  wall: Wall
+  side: number
+}
+
+/** The wall a piece hangs on, if its back is against one. */
+export function hungOn(spot: Spot, item: Item, flat: Flat): Hung | undefined {
+  const facing = turn([0, 1], spot.rotation)
+  return flat.walls
+    .map((wall) => {
+      const [u, v] = toWall(wall, spot.position)
+      const [side, { length, toA }] = [Math.sign(v), wallAxes(wall, u)]
+      const off = Math.abs(v) - wall.thickness / 2 - hollow(wall, side, item.size[0])
+      return { wall, side, fits: Math.abs(off) < 10 && u > -10 && u < length + 10 && dot(facing, toA) * side > 0.99 }
+    })
+    .find((hung) => hung.fits)
 }
 
 export const normal = (degrees: number) => ((Math.round(degrees) % 360) + 360) % 360

@@ -1,15 +1,17 @@
-import { area, bounds, onWall, wallAxes } from '../model/geometry.ts'
+import { area, bounds, onWall, wallOutline } from '../model/geometry.ts'
 import type { Point } from '../model/schema.ts'
 import { youAreHere } from '../scene/marker.ts'
 import { frame, select, selectedRoom, useStore, walkIn } from '../state/store.ts'
+import { useFlat } from '../state/use-shown.ts'
 
 const path = (points: Point[]) => `M${points.map((p) => p.join(' ')).join('L')}Z`
 
 export function KeyPlan() {
-  const flat = useStore((s) => s.flat)!
+  const flat = useFlat()
   const view = useStore((s) => s.view)
   useStore((s) => s.selection)
   useStore((s) => s.design)
+  const marked = useStore((s) => s.marked)
   const current = selectedRoom()
   const box = bounds(flat.walls.flatMap((w) => [w.start, w.end]))
   const pad = 420
@@ -48,12 +50,9 @@ export function KeyPlan() {
             <title>{`${room.name}, ${(area(room.polygon) / 1e6).toFixed(1)} m²`}</title>
           </path>
         ))}
-        {flat.walls.map((wall) => {
-          const { length } = wallAxes(wall)
-          const half = wall.thickness / 2
-          const corners = [onWall(wall, 0, -half), onWall(wall, length, -half), onWall(wall, length, half), onWall(wall, 0, half)]
-          return <path key={wall.id} d={path(corners)} className={wall.height === undefined ? 'key-wall' : 'key-parapet'} />
-        })}
+        {flat.walls.map((wall) => (
+          <path key={wall.id} d={path(wallOutline(wall))} className={wall.height === undefined ? 'key-wall' : 'key-parapet'} />
+        ))}
         {flat.openings.map((o) => {
           const wall = flat.walls.find((w) => w.id === o.wall)!
           const half = wall.thickness / 2 + 10
@@ -66,6 +65,8 @@ export function KeyPlan() {
             />
           )
         })}
+        {marked && 'wall' in marked && <path d={path(wallOutline(flat.walls.find((w) => w.id === marked.wall)!))} className="key-marked" />}
+        {marked && 'at' in marked && <circle cx={marked.at[0]} cy={marked.at[1]} r="330" className="key-marked" />}
         {view === 'walk' && (
           <g
             className="you-are-here"

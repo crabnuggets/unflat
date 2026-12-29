@@ -394,6 +394,13 @@ h3 {
   pointer-events: none;
 }
 
+.key-marked {
+  fill: none;
+  stroke: var(--pencil);
+  stroke-width: 110;
+  pointer-events: none;
+}
+
 .you-are-here {
   fill: var(--tape);
   pointer-events: none;
@@ -669,6 +676,11 @@ h3 {
   gap: 0.2rem;
   font-size: 0.8667rem;
   color: var(--quiet);
+}
+
+.curves {
+  display: grid;
+  gap: 0.6rem;
 }
 
 .number-box {

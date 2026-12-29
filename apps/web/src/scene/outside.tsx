@@ -2,8 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { BufferGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, LinearSRGBColorSpace, RepeatWrapping, Shape, TextureLoader, Vector2 } from 'three'
 import { texture, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
-import { metres, onWall, wallAxes } from '../model/geometry.ts'
-import type { Flat, Point } from '../model/schema.ts'
+import { metres, wallOutline } from '../model/geometry.ts'
+import type { Flat } from '../model/schema.ts'
 import { skyAt } from './still/sky.ts'
 
 /** Degrees above the horizon that the picture covers, as in packages/pipeline/outside.py. */
@@ -81,12 +81,8 @@ export function Outside({ flat, minutes }: { flat: Flat; minutes: number }) {
  */
 export function FloorAbove({ flat }: { flat: Flat }) {
   const slab = useMemo(() => {
-    const walls = flat.walls.map((wall): Point[] => {
-      const [{ length }, half] = [wallAxes(wall), wall.thickness / 2]
-      return [onWall(wall, 0, -half), onWall(wall, length, -half), onWall(wall, length, half), onWall(wall, 0, half)]
-    })
     const rooms = flat.rooms.filter((r) => r.kind !== 'ledge').map((r) => r.polygon)
-    const shapes = [...walls, ...rooms].map((outline) => new Shape(outline.map(([x, y]) => new Vector2(metres(x), -metres(y)))))
+    const shapes = [...flat.walls.map((wall) => wallOutline(wall)), ...rooms].map((outline) => new Shape(outline.map(([x, y]) => new Vector2(metres(x), -metres(y)))))
     return new ExtrudeGeometry(shapes, { depth: 0.3, bevelEnabled: false })
   }, [flat])
   useEffect(() => () => slab.dispose(), [slab])

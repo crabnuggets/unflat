@@ -13,12 +13,14 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BufferAttribute, BufferGeometry, type DirectionalLight, type Material, type PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from 'three'
 import { finishOf } from '../model/finishes.ts'
+import { coveRadius, coveSurface } from '../model/cove.ts'
 import { bounds, metres } from '../model/geometry.ts'
 import { baseHeight, footprint, itemOf, place, settle, standingOn } from '../model/layout.ts'
-import type { Design, Flat, Point, Spot } from '../model/schema.ts'
+import type { Design, Flat, Point, Room, Spot } from '../model/schema.ts'
+import { shaped } from '../model/shaped.ts'
 import { indoors, type Standing } from '../model/standing.ts'
 import { moveSpot, select, setView, useStore, type View, walkIn } from '../state/store.ts'
-import { useShown } from '../state/use-shown.ts'
+import { useFlat, useShown } from '../state/use-shown.ts'
 import { material, roomOfNode, spotNodeId, spotOfNode } from './build-scene.ts'
 import { Annotations } from './annotations.tsx'
 import { Camera } from './capture.tsx'
@@ -35,7 +37,7 @@ type Controls = ComponentRef<typeof OrbitControls>
 
 export function Stage({ onReady }: { onReady: () => void }) {
   const view = useStore((s) => s.view)
-  const flat = useStore((s) => s.flat)!
+  const flat = useFlat()
   // From above, with no ceilings, blue sky light would tint every floor. The studio look is kinder to colours.
   const daylight = view === 'walk'
   const shown = useShown()!
@@ -83,6 +85,7 @@ export function Stage({ onReady }: { onReady: () => void }) {
       <Reveals flat={flat} design={design} />
       <SceneEnvironment />
       {view === 'plan' && <PlanWalls flat={flat} />}
+      {daylight && <Coves flat={flat} design={design} />}
       {daylight && <Outside flat={flat} minutes={minutes} />}
       {daylight && <FloorAbove flat={flat} />}
       {daylight && <Fill flat={flat} minutes={minutes} />}
@@ -373,8 +376,7 @@ function Reveals({ flat, design }: { flat: Flat; design: Design }) {
       geometry.setAttribute('position', new BufferAttribute(position, 3))
       geometry.setAttribute('normal', new BufferAttribute(normal, 3))
       geometry.setAttribute('uv', new BufferAttribute(uv, 2))
-      const own = material(finishOf(finish) ?? finishOf('wall-white')!)
-      return { finish, geometry, paint: resolveMaterialRef(`scene:${own.id}`, { [own.id]: own }, 'rendered') as Material }
+      return { finish, geometry, paint: paintOf(finish) }
     })
     // Only the wall colours matter, not where the furniture is.
   }, [flat, design.rooms])
@@ -388,6 +390,34 @@ function Reveals({ flat, design }: { flat: Flat; design: Design }) {
       raycast={() => null}
     />
   ))
+}
+
+/** Coves are not in Pascal's scene, so nothing walks into one. The other views look down through the ceiling, where a cove would be in the way. */
+function Coves({ flat, design }: { flat: Flat; design: Design }) {
+  return flat.rooms.map((room) => {
+    const radius = coveRadius(flat, design, room)
+    return radius > 0 && <Cove key={room.id} flat={flat} room={room} radius={radius} finish={design.rooms[room.id]?.ceiling ?? 'wall-white'} />
+  })
+}
+
+function Cove({ flat, room, radius, finish }: { flat: Flat; room: Room; radius: number; finish: string }) {
+  const geometry = useMemo(() => {
+    const { position, normal, uv } = coveSurface(flat, room, radius)
+    const surface = new BufferGeometry()
+    surface.setAttribute('position', new BufferAttribute(new Float32Array(position.map(metres)), 3))
+    surface.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3))
+    surface.setAttribute('uv', new BufferAttribute(new Float32Array(uv.map(metres)), 2))
+    return surface
+  }, [flat, room, radius])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  // Pascal hangs a ceiling 10 mm below its height. Any higher, the cove would meet it at an angle that shows.
+  return <mesh geometry={geometry} material={paintOf(finish)} position={[0, -0.01, 0]} receiveShadow raycast={() => null} />
+}
+
+/** The material that Pascal draws a finish with. */
+function paintOf(finish: string) {
+  const own = material(finishOf(finish) ?? finishOf('wall-white')!)
+  return resolveMaterialRef(`scene:${own.id}`, { [own.id]: own }, 'rendered') as Material
 }
 
 /** Clicking selects. Dragging the selected piece moves it, and in the plan any piece can be dragged. */
@@ -411,9 +441,10 @@ function Picking() {
     const onDown = (e: NodeEvent) => {
       dragged = false
       const id = spotOfNode(e.node.id)
-      const { selection, design, flat, items } = useStore.getState()
+      const { selection, design, flat: imported, items } = useStore.getState()
       const spot = design?.spots.find((s) => s.id === id)
-      if (!id || !spot || !design || !flat) return
+      if (!id || !spot || !design || !imported) return
+      const flat = shaped(imported, design)
       if (view !== 'plan' && !(selection?.kind === 'spot' && selection.id === id)) return
       e.stopPropagation()
 

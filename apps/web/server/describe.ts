@@ -1,7 +1,9 @@
+import { coveProblems } from '../src/model/cove.ts'
 import { choicesFor } from '../src/model/finishes.ts'
-import { onWall } from '../src/model/geometry.ts'
+import { onWall, wallAxes } from '../src/model/geometry.ts'
 import { clearances, type Items, itemOf, problems, roomAt, roomOf } from '../src/model/layout.ts'
-import type { Design, Flat, Item, Opening, Spot } from '../src/model/schema.ts'
+import type { Design, Flat, Item, Opening, Room, Spot, Wall } from '../src/model/schema.ts'
+import { bendable, cornerKey, roundable, shaped, shapeOf } from '../src/model/shaped.ts'
 
 // What Claude reads. Fields that are not set are left out to keep replies short.
 
@@ -44,7 +46,40 @@ function describeOpening(flat: Flat, o: Opening) {
   }
 }
 
-export function describeDesign(design: Design, flat: Flat, items: Items, room?: string) {
+/** Walls and corners are given as imported, because that is how a change names them. */
+function describeWall(wall: Wall, imported: Flat, design: Design) {
+  const found = bendable(imported, wall.id)
+  const { length } = wallAxes(wall)
+  const beside = [1, -1].flatMap((side) =>
+    [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => roomAt(imported, onWall(wall, t * length, side * (wall.thickness / 2 + 60)))?.id),
+  )
+  const by = design.bends[wall.id]
+  return {
+    id: wall.id,
+    from: wall.start,
+    to: wall.end,
+    rooms: [...new Set(beside)].filter((r) => r !== undefined),
+    ...(typeof found === 'string'
+      ? { staysStraight: found }
+      : { most: found.most, bend: by && { into: found.rooms[by > 0 ? 0 : 1], by: Math.abs(by) }, problem: shapeOf(imported, design).refused.get(wall.id) }),
+  }
+}
+
+function describeCorners(room: Room, imported: Flat, design: Design) {
+  return roundable(imported, room.id).map(({ at, behind, least }) => {
+    const key = cornerKey({ room: room.id, at })
+    const radius = design.corners.find((c) => cornerKey(c) === key)?.radius
+    return { room: room.id, at, behind, least, radius, problem: shapeOf(imported, design).refused.get(key) }
+  })
+}
+
+const coves = (room: Room, flat: Flat, design: Design) => {
+  const found = coveProblems(flat, design, room)
+  return { cove: design.coves[room.id], coveProblems: found.length > 0 ? found : undefined }
+}
+
+export function describeDesign(design: Design, imported: Flat, items: Items, room?: string) {
+  const flat = shaped(imported, design)
   if (room && !flat.rooms.some((r) => r.id === room))
     throw new Error(`There is no room called ${room}. The rooms are: ${flat.rooms.map((r) => r.id).join(', ')}`)
   return {
@@ -56,9 +91,36 @@ export function describeDesign(design: Design, flat: Flat, items: Items, room?: 
     doors: design.doors,
     rooms: flat.rooms
       .filter((r) => !room || r.id === room)
-      .map(({ id, name, kind, polygon }) => ({ id, name, kind, polygon, finishes: design.rooms[id] })),
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        kind: r.kind,
+        polygon: r.polygon.map((p) => p.map(Math.round)),
+        finishes: design.rooms[r.id],
+        ...coves(r, flat, design),
+      })),
+    walls: imported.walls.map((w) => describeWall(w, imported, design)).filter((w) => !room || w.rooms.includes(room)),
+    corners: imported.rooms.filter((r) => !room || r.id === room).flatMap((r) => describeCorners(r, imported, design)),
     openings: flat.openings.map((o) => describeOpening(flat, o)).filter((o) => !room || o.rooms.includes(room)),
     spots: design.spots.map((s) => describeSpot(s, flat, design, items)).filter((s) => !room || s.room === room),
+  }
+}
+
+/** What an edit did, including to pieces and coves that it did not name: a wall that bends can run into a sofa. */
+export function describeEdit(before: Design, after: Design, imported: Flat, items: Items) {
+  const [was, now] = [shaped(imported, before), shaped(imported, after)]
+  const old = new Map(before.spots.map((s) => [s.id, s]))
+  const kept = new Set(after.spots.map((s) => s.id))
+  const texts = (spot: Spot, flat: Flat, design: Design) => problems(spot, flat, design, items).map((p) => p.text).join()
+  const covers = (room: string, flat: Flat, design: Design) => coveProblems(flat, design, flat.rooms.find((r) => r.id === room)!)
+  return {
+    changed: after.spots
+      .filter((s) => old.get(s.id) !== s || texts(s, now, after) !== texts(s, was, before))
+      .map((s) => describeSpot(s, now, after, items)),
+    removed: before.spots.filter((s) => !kept.has(s.id)).map((s) => s.id),
+    coveProblems: now.rooms
+      .map(({ id }) => ({ room: id, problems: covers(id, now, after) }))
+      .filter((r) => r.problems.length > 0 && r.problems.join() !== covers(r.room, was, before).join()),
   }
 }
 

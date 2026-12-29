@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import type { Design } from '../model/schema.ts'
+import type { Design, Flat } from '../model/schema.ts'
+import { shaped } from '../model/shaped.ts'
 import { shown, useStore } from './store.ts'
 
 /** What is drawn now: the saved design, an option being tried, or a piece being dragged. */
@@ -10,3 +11,6 @@ export function useShown(): Design | null {
   const dragged = useStore((s) => s.dragged)
   return useMemo(() => dragged ?? shown({ design, trying, selection }), [design, trying, selection, dragged])
 }
+
+/** The flat with the walls and corners as the open design curves them. */
+export const useFlat = (): Flat => useStore((s) => shaped(s.flat!, s.design!))

@@ -1,4 +1,4 @@
-import { metres, onWall, plus, wallAxes } from '../model/geometry.ts'
+import { metres, onWall, plus, toWall, wallAxes } from '../model/geometry.ts'
 import { roomAt } from '../model/layout.ts'
 import type { Design, Flat, Opening, Point, Wall } from '../model/schema.ts'
 import type { Reveal } from './reveals.ts'
@@ -22,17 +22,28 @@ function skirting(flat: Flat, outline: Point[]): Reveal[] {
   const { height, depth, round } = SKIRTING
   const found: Reveal[] = []
   const clockwise = outline.reduce((sum, [x, y], i) => sum + x * outline[(i + 1) % outline.length]![1] - outline[(i + 1) % outline.length]![0] * y, 0) > 0
-  outline.forEach((a, i) => {
+  const edges = outline.map((a, i) => {
     const b = outline[(i + 1) % outline.length]!
     const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-    if (length < 30) return
     const along: Point = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
     const inward: Point = clockwise ? [-along[1], along[0]] : [along[1], -along[0]]
+    return { a, length, along, inward, bent: onBend(flat, a, b) }
+  })
+  edges.forEach(({ a, length, along, inward, bent }, i) => {
+    if (length < 30 && !bent) return
+    /** Which way the board is cut at an end. It carries on round a bend, and is square elsewhere. */
+    const cut = (other: (typeof edges)[number]): Point => {
+      const turn = inward[0] * other.inward[0] + inward[1] * other.inward[1]
+      if (!(bent || other.bent) || turn < 0.95) return inward
+      return [(inward[0] + other.inward[0]) / (1 + turn), (inward[1] + other.inward[1]) / (1 + turn)]
+    }
+    const [first, last] = [cut(edges.at(i - 1)!), cut(edges[(i + 1) % edges.length]!)]
     const at = (u: number, v: number, y: number): Vec => {
-      const [x, z] = plus(a, [along[0] * u + inward[0] * v, along[1] * u + inward[1] * v])
+      const out = u === 0 ? first : u === length ? last : inward
+      const [x, z] = plus(a, [along[0] * u + out[0] * v, along[1] * u + out[1] * v])
       return [metres(x), metres(y), metres(z)]
     }
-    for (const [u0, u1] of backed(flat, a, along, inward, length)) {
+    for (const [u0, u1] of bent ? [[0, length] as const] : backed(flat, a, along, inward, length)) {
       const profile: [number, number][] = [[depth, 0], [depth, height - round], [depth - round, height], [0, height]]
       for (let k = 0; k < 3; k++) {
         const [[v0, y0], [v1, y1]] = [profile[k]!, profile[k + 1]!]
@@ -50,6 +61,14 @@ function skirting(flat: Flat, outline: Point[]): Reveal[] {
   })
   return found
 }
+
+/** Whether an edge of a room is one of the strips of a bent wall. Those have no doorways. */
+const onBend = (flat: Flat, a: Point, b: Point) =>
+  flat.walls.some((wall) => {
+    if (!wall.bend) return false
+    const [u, v] = toWall(wall, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+    return u > 0 && u < wallAxes(wall).length && Math.abs(Math.abs(v) - wall.thickness / 2) < 15
+  })
 
 /** The parts of a room's edge that have a wall behind them, leaving out doorways. */
 function backed(flat: Flat, a: Point, along: Point, inward: Point, length: number): Range[] {

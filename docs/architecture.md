@@ -9,6 +9,8 @@
 | Spot | A furniture placement in a design, such as "sofa". It has a position, a list of candidates, and one selected candidate. |
 | Candidate | A furniture item that could fill a spot. Switching candidates does not move the spot. |
 | Furniture item | A piece in the furniture library, with its size and 3D model. Many spots can use the same one. |
+| Cove | A quarter circle that hollows out the line where a room's walls meet its ceiling. |
+| Bend | How far the middle of a wall is moved sideways to make it an arc. |
 
 ## Decisions
 
@@ -18,6 +20,8 @@
 | 3D engine | [Pascal](https://github.com/pascalorg/editor)'s `core`, `viewer` and `nodes` npm packages, pinned to an exact version | MIT licensed, and already draws walls, openings, doors, daylight and walking | An upgrade breaks something Unflat cannot work around |
 | Realistic view | Our own path tracer, in `scene/still/`. It draws over Pascal's picture once you stand still in a walk | Pascal gives a custom material only a colour, and its room light is approximate, so cloth, paper, shadows under furniture and lamplight never looked real. Following real light paths fixes all of these, but takes seconds, not milliseconds | Pascal can do this itself |
 | Editor | Our own, not Pascal's | Pascal edits buildings. Unflat edits spots and options in a finished flat, and its designs must not depend on Pascal's format | |
+| Coves, bent walls and rounded corners | Numbers in a design, on top of a flat that stays as imported | They are choices about the renovation, like finishes, so designs can differ in them, and comparing, copying and undo already work. The flat stays a record of the floor plan | The user wants to draw or move walls |
+| What can curve | Light walls between two rooms, up to the ceiling, with no door, window or other wall along them. Corners where two such walls meet, except that these can have a door or window away from the corner | Structural and outside walls cannot be changed. Doors and windows are flat, and a wall that meets a bend would need a new length and end | The user needs a door in a curved wall |
 | Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages cover what Unflat needs, and no plugin was needed | Unflat needs a change inside Pascal that Pascal will not accept |
 | Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | Sharing needs a hosted server |
 | Claude's access to designs | An MCP server that Claude Code starts, `server/mcp.ts`. It opens the same database as the app | It works when the app is closed, and the private server gets no new way in | Something other than Claude Code on this computer needs it |
@@ -36,6 +40,12 @@
 - Store lengths in millimetres, as floor plans and listings usually give them. Convert to metres for Blender, GLB and Pascal, which all use metres.
 - On the plan, x runs right and y runs down the page. Rotation is clockwise in degrees, and at 0 a piece faces down the page. Pascal turns the other way.
 - A design is the only source of truth. `sync.ts` writes it to Pascal's scene, and nothing reads the scene back.
+- `state.flat` is the flat as imported. Draw and measure in `shaped(flat, design)` instead, which has the bent walls and the room outlines that follow them. `applyChanges` takes the imported flat, because one change can alter the shape that the next is measured in.
+- A curve is refused when it is made if it does not fit. If the flat is loaded again with other walls, a curve that no longer fits is left out of the picture and kept in the design, with the reason shown.
+- Corners are rounded before walls are bent, and a wall can have only one of the two. The corner is named by where it is in the imported flat.
+- Walls on a real floor plan differ by a few millimetres in thickness. A rounded corner takes the thicker one, so its outside is smooth and the small step is inside.
+- Pieces that hang on a wall move with it when it bends, straight across, so that straightening it puts them back. Floor pieces stay where they are and get a warning.
+- Saving a design drops fields that the running code does not know. Worktrees share `data/`, so an older server still running in one of them removes the curves of any design it saves.
 - Scenes refer to models by ID, never by a path on one computer.
 - All loading and saving goes through one storage layer, so local and cloud storage are interchangeable.
 - A design is saved with the version it was loaded as. If another window or Claude saved in between, the save is refused and the app offers to load the newer one.
@@ -69,6 +79,13 @@ These are for version 1.1.6. Check them when upgrading.
 - A wall's face `a` in Pascal is the side that a flat's openings call `b`.
 - Wall ends and the edges of openings get a material that daylight does not reach, so they show black. `reveals.ts` covers them.
 - Window frames as deep as the wall show white lines around them, so frames are at most 70 mm deep.
+- A positive `curveOffset` bends a wall towards our side `a`, though Pascal's face `a` is our `b`. Below 30 mm Pascal draws the wall straight, so 40 mm is the smallest bend.
+- Pascal draws a bent wall as 24 flat strips. `strips` in `geometry.ts` cuts at the same places, or floors and coves would show gaps along the wall. Strong sunlight along a wall shows the strips faintly.
+- Two walls are only cut to fit each other if they end at the same point. A bent wall that ends against a longer wall runs half its thickness into it instead.
+- Paint on a bent wall is measured along the straight line between its ends, which the strips do not follow. So each side has one paint for its whole length.
+- Give `curveOffset` even when it is 0. `sync.ts` only writes the fields it is given, so a wall would stay bent after an undo.
+- Ceilings hang 10 mm below the height they are given. The coves are lowered to match, or they would meet the ceiling at an angle.
+- Coves are our own mesh, because Pascal has no such shape. They are left out of the views from above, which look down through the ceiling.
 
 **Light**
 
@@ -79,6 +96,7 @@ These are for version 1.1.6. Check them when upgrading.
 - Sunlight leaks in along the tops of the walls because ceilings have no thickness. `FloorAbove` blocks it.
 - The wall around a window gets almost no light. `Fill` adds some.
 - See-through materials get no room light, and below 0.6 opacity Pascal treats them as glass. That is why the sheer curtains are solid.
+- Pascal finds the room a wall belongs to by looking 30 cm out from it. In a corner much sharper than 90 degrees, such as beside a deep bend, that lands in the next room, and a thin strip along the corner gets the wrong light. The still view does not have this.
 - Pascal counts time from solar midnight, which is about an hour behind Singapore's clocks.
 
 - Pascal hands out one material for all equal ones, so `surface-maps.ts` adds shade and roughness maps to that. This is also why a lit lamp's finish differs slightly from the plain one: equal finishes would glow together.

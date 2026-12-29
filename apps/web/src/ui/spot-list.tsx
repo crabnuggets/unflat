@@ -3,10 +3,11 @@ import { useMemo } from 'react'
 import { area } from '../model/geometry.ts'
 import { itemOf, problems, roomOf } from '../model/layout.ts'
 import { select, selectedRoom, useStore } from '../state/store.ts'
+import { useFlat } from '../state/use-shown.ts'
 import { Thumb } from './thumb.tsx'
 
 export function SpotList() {
-  const flat = useStore((s) => s.flat)!
+  const flat = useFlat()
   const design = useStore((s) => s.design)!
   const items = useStore((s) => s.items)
   const selection = useStore((s) => s.selection)
