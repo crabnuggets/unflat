@@ -52,7 +52,7 @@ export function shapeOf(imported: Flat, { bends, corners }: Curves): Shape {
       refused.set(key, error.message)
     }
   }
-  corners.forEach((c, i) => attempt(cornerKey(c), (f) => rounded(f, c, `rounded-corner-${i + 1}`, bends)))
+  for (const c of corners) attempt(cornerKey(c), (f) => rounded(f, c, bends))
   for (const [wall, by] of Object.entries(bends)) attempt(wall, (f) => bent(f, wall, by))
   // What is worked out from a wall is kept by wall, but depends on the rooms beside it too. So every wall is new.
   if (flat !== imported) flat = { ...flat, walls: flat.walls.map((w) => ({ ...w })) }
@@ -121,7 +121,7 @@ function straight(flat: Flat, id: string): Straight {
         const [[u0, v0], [u1, v1]] = [toWall(wall, p), toWall(wall, at(i + 1))]
         const face = (side * wall.thickness) / 2
         const shared = Math.min(Math.max(u0, u1), length) - Math.max(Math.min(u0, u1), 0)
-        if (kind === 'ledge' || Math.abs(v0 - face) > CLOSE || Math.abs(v1 - face) > CLOSE || shared < CLOSE) return []
+        if (Math.abs(v0 - face) > CLOSE || Math.abs(v1 - face) > CLOSE || shared < CLOSE) return []
         const meeting = (corner: number, next: number): Meeting => ({
           room,
           corner: (corner + polygon.length) % polygon.length,
@@ -129,20 +129,25 @@ function straight(flat: Flat, id: string): Straight {
           way: unit(minus(at(next), at(corner))),
         })
         const both = [meeting(i, i - 1), meeting(i + 1, i + 2)]
-        return [u0 < u1 ? both : both.reverse()]
+        return [{ kind, ends: u0 < u1 ? both : both.reverse() }]
       })
     })
-    if (found.length === 0) throw new Refusal('It is not between two rooms')
+    if (found.length === 0 || found.some((f) => f.kind === 'ledge')) throw new Refusal('It is not between two rooms')
     if (found.length > 1) throw new Refusal('Another wall meets it partway along')
-    return found[0]!
+    return found[0]!.ends
   })
 
   const ends = [0, 1].map((end) => {
     const pair = [sides[0]![end]!, sides[1]![end]!] as [Meeting, Meeting]
     // 1 where the outline turns into the room beside the wall, so another wall goes on past it. -1 where it turns round the wall's end.
     const turns = pair.map(({ way }, i) => dot(way, toA) * (i === 0 ? 1 : -1))
-    if (turns.some((t) => Math.abs(t) < 0.5)) throw new Refusal('One end runs on into another wall, or into a rounded corner')
-    if (turns.every((t) => t > 0)) return { sides: pair }
+    const beyond = Math.max(...pair.map(({ at }) => Math.abs(toWall(wall, at)[0] - end * length)))
+    const runsOn = new Refusal('One end runs on into another wall, or into a rounded corner')
+    if (turns.some((t) => Math.abs(t) < 0.5)) throw runsOn
+    if (turns.every((t) => t > 0)) {
+      if (beyond > CLOSE) throw runsOn
+      return { sides: pair }
+    }
     const corner = flat.walls.find((other) => {
       if (other === wall || other.bend) return false
       const [[u0, v0], [u1, v1]] = [toWall(other, pair[0].at), toWall(other, pair[1].at)]
@@ -155,6 +160,7 @@ function straight(flat: Flat, id: string): Straight {
     })
     if (!corner || turns.every((t) => t < 0)) throw new Refusal('One end of it is free')
     if (corner.structural) throw new Refusal('It makes a corner with a structural wall')
+    if (beyond > corner.thickness + CLOSE) throw runsOn
     return { sides: pair, corner }
   })
   return { wall, rooms: [ends[0]!.sides[0].room, ends[0]!.sides[1].room], most: Math.floor(length / 4), ends }
@@ -165,7 +171,7 @@ function bent(flat: Flat, id: string, by: number): Flat {
   const { wall, ends, most } = straight(flat, id)
   if (Math.abs(by) < LEAST_BEND || Math.abs(by) > most) throw new Refusal(`It can be bent by ${LEAST_BEND} to ${most} mm`)
   const half = wall.thickness / 2
-  const { along } = wallAxes(wall)
+  const { along, length } = wallAxes(wall)
   const circle = { ...wall, bend: by }
   const { centre, radius, towards } = circleOf(circle)
   const trimmed = new Map<string, Wall>()
@@ -217,7 +223,8 @@ function bent(flat: Flat, id: string, by: number): Flat {
     rooms: redraw(flat.rooms, outlines),
   }
   checkJoins(result, next, ends)
-  checkClear(flat, wall, result, next)
+  const [long] = strips(wall, -CLOSE, length + CLOSE)
+  checkClear(result, next, flat.walls.filter((w) => strips(w).some((s) => overlap(long!, s) > 1)), strips(wall)[0])
   return result
 }
 
@@ -239,24 +246,21 @@ function checkJoins(flat: Flat, wall: Wall, ends: Straight['ends']) {
   })
 }
 
-/** Refuses a bend that takes the wall through another one, a window or the way a door opens. */
-function checkClear(before: Flat, wall: Wall, after: Flat, next: Wall) {
-  const { length } = wallAxes(wall)
-  const body = solidParts(after, next)
+/** Refuses a curved wall that goes through another one, a window or the way a door opens. It may touch the walls `beside` it, and cover what it did where it `was`. */
+function checkClear(flat: Flat, curved: Wall, beside: Wall[], was?: Point[]) {
+  const body = solidParts(flat, curved)
   const into = (shape: Point[]) => Math.max(...body.map((part) => overlap(part, shape)))
-  const [long] = strips(wall, -CLOSE, length + CLOSE)
-  for (const other of after.walls) {
-    if (other.id === wall.id || strips(before.walls.find((w) => w.id === other.id)!).some((s) => overlap(long!, s) > 1)) continue
+  for (const other of flat.walls) {
+    if (other.id === curved.id || beside.some((w) => w.id === other.id)) continue
     if (strips(other).some((s) => into(s) > 1)) throw new Refusal('It would run into another wall')
   }
-  const [was] = strips(wall)
-  for (const o of after.openings) {
-    const own = after.walls.find((w) => w.id === o.wall)!
+  for (const o of flat.openings) {
+    const own = flat.walls.find((w) => w.id === o.wall)!
     const hole = strips(own, o.at - o.width / 2, o.at + o.width / 2)[0]!
-    const worse = (shape: Point[]) => into(shape) > Math.max(0, overlap(was!, shape)) + TOLERANCE
+    const worse = (shape: Point[]) => into(shape) > (was ? Math.max(0, overlap(was, shape)) : 0) + TOLERANCE
     if (worse(hole)) throw new Refusal(`It would cover part of a ${o.kind === 'window' ? 'window' : 'doorway'}`)
-    const sweep = doorSweep(after, o)
-    if (sweep && worse(sweep)) throw new Refusal(`The ${doorName(after, o)} would hit it`)
+    const sweep = doorSweep(flat, o)
+    if (sweep && worse(sweep)) throw new Refusal(`The ${doorName(flat, o)} would hit it`)
   }
 }
 
@@ -286,7 +290,7 @@ const outward = (room: Room, i: number) => {
 
 /** What there is to know about an outside corner before rounding it. Refuses one that cannot be rounded at all. */
 function outside(flat: Flat, id: string, at: Point): Outside {
-  const room = flat.rooms.find((r) => r.id === id)
+  const room = flat.rooms.find((r) => r.id === id && r.kind !== 'ledge')
   const corner = room ? cornerAt(room, at) : -1
   if (!room || corner < 0) throw new Refusal('There is no such corner')
   if (outward(room, corner) < 0) throw new Refusal('It is not an outside corner')
@@ -317,6 +321,7 @@ function outside(flat: Flat, id: string, at: Point): Outside {
   const [t0, t1] = [first.thickness, second.thickness]
   const expected = plus(at, plus(times(into[0], (t0 - lean * t1) / rest), times(into[1], (t1 - lean * t0) / rest)))
   const inside = flat.rooms
+    .filter((r) => r.kind !== 'ledge')
     .map((r) => ({ room: r, corner: r.polygon.findIndex((p) => apart(p, expected) < CLOSE) }))
     .find((r) => r.corner >= 0 && outward(r.room, r.corner) < 0)
   if (!inside) throw new Refusal('There is more than a plain corner of a room behind it')
@@ -327,8 +332,9 @@ function outside(flat: Flat, id: string, at: Point): Outside {
  * Shortens the two walls of an outside corner and joins them with an arc. Real walls are drawn with slightly
  * different thicknesses. The arc takes the thicker one, so the outside is smooth and the step is inside.
  */
-function rounded(flat: Flat, { room: id, at, radius }: RoundedCorner, name: string, bends: Curves['bends']): Flat {
-  const { room, corner, inside, walls, ways, into, thickness } = outside(flat, id, at)
+function rounded(flat: Flat, rounding: RoundedCorner, bends: Curves['bends']): Flat {
+  const { at, radius } = rounding
+  const { room, corner, inside, walls, ways, into, thickness } = outside(flat, rounding.room, at)
   if (walls.some((w) => bends[w.id])) throw new Refusal('One of its walls is bent')
   const least = leastRadius(thickness)
   if (radius < least) throw new Refusal(`Its radius can be ${least} mm or more, to go round the wall`)
@@ -354,7 +360,7 @@ function rounded(flat: Flat, { room: id, at, radius }: RoundedCorner, name: stri
     return { point, middle: plus(point, times(into[i]!, thickness / 2)) }
   })
   const [start, end] = [ends[0]!.middle, ends[1]!.middle]
-  const arc: Wall = { id: name, start, end, thickness, structural: false }
+  const arc: Wall = { id: `rounded-corner ${cornerKey(rounding)}`, start, end, thickness, structural: false }
   const bulge = Math.sign(dot(wallAxes(arc).toA, minus(at, start)))
   // It turns by what is left of a half circle after the corner's own angle.
   arc.bend = bulge * (radius - thickness / 2) * (1 - Math.sin(Math.acos(dot(...ways)) / 2))
@@ -372,7 +378,7 @@ function rounded(flat: Flat, { room: id, at, radius }: RoundedCorner, name: stri
     return plus(own, times(ways[i]!, along))
   })
   const line = [steps[0]!, ...face(-bulge), steps[1]!].filter((p, i, all) => i === 0 || i === all.length - 1 || Math.min(apart(p, all[0]!), apart(p, all.at(-1)!)) > 2)
-  return {
+  const result = {
     ...flat,
     walls: [...flat.walls.map((w) => changed.get(w.id) ?? w), arc],
     openings: flat.openings.map((o) => moved(o, flat, changed)),
@@ -381,6 +387,8 @@ function rounded(flat: Flat, { room: id, at, radius }: RoundedCorner, name: stri
       { room: inside.room.id, corner: inside.corner, points: sameWay ? line : line.reverse() },
     ]),
   }
+  checkClear(result, arc, walls)
+  return result
 }
 
 const leastRadius = (thickness: number) => Math.ceil((thickness + LEAST_INSIDE) / 10) * 10

@@ -126,6 +126,19 @@ describe('bendable', () => {
     })
     expect(reason('kitchen-west', low)).toBe('It does not reach the ceiling')
   })
+
+  it('leaves alone a wall that is only part of a longer one, or partly outside', () => {
+    const split = changed((f) => {
+      wallOf(f, 'kitchen-west').end = [6550, 5000]
+      f.walls.push({ id: 'pier', start: [6550, 5000], end: [6550, 6000], thickness: 100, structural: true })
+    })
+    expect(reason('kitchen-west', split)).toBe('One end runs on into another wall, or into a rounded corner')
+    const ledge = changed((f) => {
+      roomOf(f, 'kitchen').polygon = [[6600, 3100], [9000, 3100], [9000, 5000], [6600, 5000]]
+      f.rooms.push({ id: 'ledge', name: 'Ledge', kind: 'ledge', polygon: [[6600, 5100], [9000, 5100], [9000, 6000], [6600, 6000]] })
+    })
+    expect(reason('kitchen-west', ledge)).toBe('It is not between two rooms')
+  })
 })
 
 describe('a rounded corner', () => {
@@ -162,6 +175,13 @@ describe('a rounded corner', () => {
     const { polygon } = roomOf(flat, 'living')
     for (const p of [[5000, 2850], [5250, 3100]] as Point[])
       expect(Math.min(...polygon.map((q, i) => distanceToEdge(p, q, polygon[(i + 1) % polygon.length]!)))).toBeLessThan(0.01)
+  })
+
+  it('stays clear of the walls and doors of the room behind it', () => {
+    const at = (radius: number, change: (flat: Flat) => void) => round(radius, changed(change)).refused.get(cornerKey({ room: 'living', at: [5000, 3100] }))
+    const closet = (f: Flat) => f.walls.push({ id: 'closet', start: [5500, 2600], end: [6500, 2600], thickness: 100, structural: false })
+    expect(at(1000, closet)).toBeUndefined()
+    expect(at(1400, closet)).toBe('It would run into another wall')
   })
 
   it.each([
