@@ -29,35 +29,40 @@ export function exportData(storage: Storage, from: string, to: string) {
 
 /** Loads one file, or a folder made by `exportData`. Returns a line about each thing it loaded. */
 export function loadData(storage: Storage, dir: string, path: string, replace: boolean): string[] {
-  if (!statSync(path).isDirectory()) return [loadFile(storage, path, replace)]
-  const files = KINDS.map((kind) => join(path, kind))
-    .filter((folder) => existsSync(folder))
-    .flatMap((folder) => readdirSync(folder).filter((f) => f.endsWith('.json')).map((f) => join(folder, f)))
+  const files = statSync(path).isDirectory()
+    ? KINDS.map((kind) => join(path, kind))
+        .filter((folder) => existsSync(folder))
+        .flatMap((folder) => readdirSync(folder).filter((f) => f.endsWith('.json')).map((f) => join(folder, f)))
+    : [path]
   if (files.length === 0) throw new Error(`No flats or designs in ${path}`)
-  const done = files.map((file) => loadFile(storage, file, replace))
+  // Everything is read and checked before anything is written, so a refused load changes nothing.
+  const things = files.map(read)
+  const taken = replace ? undefined : things.find((thing) => 'spots' in thing && storage.hasDesign(thing.id))
+  if (taken) throw new Conflict(`Design ${taken.id} is already here, or was deleted here. Use --replace to overwrite it.`)
+  const done = things.map((thing) => save(storage, thing))
   // Pictures already here are kept.
   if (existsSync(join(path, MOOD_BOARDS)))
     cpSync(join(path, MOOD_BOARDS), join(dir, MOOD_BOARDS), { recursive: true, force: false })
   return done
 }
 
-function loadFile(storage: Storage, file: string, replace: boolean) {
+function read(file: string): Flat | Item | Design {
   const data = JSON.parse(readFileSync(file, 'utf8'))
-  if ('walls' in data) {
-    const flat = Flat.parse(data)
-    storage.saveFlat(flat)
-    return `Saved flat ${flat.id}`
+  if ('walls' in data) return Flat.parse(data)
+  return 'size' in data ? Item.parse(data) : Design.parse(data)
+}
+
+function save(storage: Storage, thing: Flat | Item | Design) {
+  if ('walls' in thing) {
+    storage.saveFlat(thing)
+    return `Saved flat ${thing.id}`
   }
-  if ('size' in data) {
-    const item = Item.parse(data)
-    if (storage.items().some((i) => i.id === item.id)) return `Kept the furniture item ${item.id} that is already here`
+  if ('size' in thing) {
+    if (storage.items().some((i) => i.id === thing.id)) return `Kept the furniture item ${thing.id} that is already here`
     // A plain box until the pipeline builds the piece, which keeps its link and price.
-    storage.addItem({ ...item, placeholder: true }, boxModel(item.size))
-    return `Saved furniture item ${item.id}`
+    storage.addItem({ ...thing, placeholder: true }, boxModel(thing.size))
+    return `Saved furniture item ${thing.id}`
   }
-  const design = Design.parse(data)
-  const existing = storage.designs().find((d) => d.id === design.id)
-  if (existing && !replace) throw new Conflict(`Design ${design.id} exists. Use --replace to overwrite it.`)
-  storage.saveDesign(design, existing?.version ?? 0)
-  return `Saved design ${design.id}`
+  storage.saveDesign(thing, storage.hasDesign(thing.id) ? storage.restoreDesign(thing.id).version : 0)
+  return `Saved design ${thing.id}`
 }

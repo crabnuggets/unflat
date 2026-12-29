@@ -63,7 +63,7 @@ pnpm export
 
 Commit and push that repo afterwards. To use another folder, run `pnpm export <folder>`. Exporting never deletes files from the folder, so remove a deleted design's file yourself.
 
-To load the backup on another computer, clone both repos and run `pnpm load ../unflat-data`. Add `--replace` to overwrite designs that are already there. Then [build the furniture](#build-the-furniture). Load first, because building keeps the shop links and prices that come with the backup. Nothing merges two versions of a design, so change designs on one computer at a time.
+To load the backup on another computer, clone both repos and run `pnpm load ../unflat-data`. Add `--replace` to overwrite designs that are already there, or to bring back ones you deleted. Then [build the furniture](#build-the-furniture). Load first, because building keeps the shop links and prices that come with the backup. Nothing merges two versions of a design, so change designs on one computer at a time.
 
 ## Build the furniture
 

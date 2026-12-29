@@ -36,6 +36,8 @@ function filled() {
 it('restores a flat, its designs, added furniture and mood boards on an empty computer', () => {
   const from = filled()
   exportData(from.storage, from.dir, folder)
+  // The pipeline can build the others.
+  expect(readdirSync(join(folder, 'items'))).toEqual([`${from.added.id}.json`])
 
   const storage = temporaryStorage()
   const dir = dirname(storage.models)
@@ -49,12 +51,6 @@ it('restores a flat, its designs, added furniture and mood boards on an empty co
   expect(readFileSync(join(dir, 'mood-boards', sampleDesign.id, 'a.jpg'), 'utf8')).toBe('picture')
 })
 
-it('leaves out models that the pipeline can build', () => {
-  const from = filled()
-  exportData(from.storage, from.dir, folder)
-  expect(readdirSync(join(folder, 'items'))).toEqual([`${from.added.id}.json`])
-})
-
 it('deletes nothing that is only in the backup', () => {
   const from = filled()
   exportData(from.storage, from.dir, folder)
@@ -63,12 +59,27 @@ it('deletes nothing that is only in the backup', () => {
   expect(readdirSync(join(folder, 'designs'))).toEqual([`${sampleDesign.id}.json`])
 })
 
-it('only replaces a design when told to', () => {
-  const from = filled()
-  exportData(from.storage, from.dir, folder)
-  from.storage.saveDesign({ ...sampleDesign, name: 'Newer' }, 1)
-  expect(() => loadData(from.storage, from.dir, folder, false)).toThrow(Conflict)
-  expect(from.storage.design(sampleDesign.id).design.name).toBe('Newer')
-  loadData(from.storage, from.dir, folder, true)
-  expect(from.storage.design(sampleDesign.id).design.name).toBe(sampleDesign.name)
+it('changes nothing when a design is already here, unless told to replace it', () => {
+  const { storage, dir } = filled()
+  storage.saveDesign({ ...sampleDesign, id: 'a-new-one' }, 0)
+  exportData(storage, dir, folder)
+
+  const other = filled()
+  other.storage.saveFlat({ ...sampleFlat, name: 'Newer' })
+  other.storage.saveDesign({ ...sampleDesign, name: 'Newer' }, 1)
+  expect(() => loadData(other.storage, other.dir, folder, false)).toThrow(Conflict)
+  expect(other.storage.flats()).toMatchObject([{ name: 'Newer' }])
+  expect(other.storage.designs()).toMatchObject([{ id: sampleDesign.id, name: 'Newer' }])
+
+  loadData(other.storage, other.dir, folder, true)
+  expect(other.storage.flats()).toEqual([sampleFlat])
+  expect(other.storage.designs().map((d) => d.name)).toEqual([sampleDesign.name, sampleDesign.name])
+})
+
+it('brings back a design that was deleted in the app', () => {
+  const { storage, dir } = filled()
+  exportData(storage, dir, folder)
+  storage.deleteDesign(sampleDesign.id)
+  loadData(storage, dir, folder, true)
+  expect(storage.design(sampleDesign.id).design).toEqual(sampleDesign)
 })
