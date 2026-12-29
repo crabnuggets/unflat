@@ -213,7 +213,8 @@ function Orbit({ flat, view }: { flat: Flat; view: View }) {
 
   useFrame((_, delta) => {
     const f = flight.current
-    if (!f || !controls.current) return
+    // The controls are off while a piece is held. The view must not move under it, so it goes on after the drop.
+    if (!f || !controls.current?.enabled) return
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     f.t = still ? 1 : Math.min(1, f.t + Math.min(delta, 0.05) / 0.7)
     const e = 1 - (1 - f.t) ** 3
