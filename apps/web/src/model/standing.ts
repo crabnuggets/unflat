@@ -1,4 +1,4 @@
-import { bounds, contains, onWall, overlap, wallAxes } from './geometry.ts'
+import { bounds, contains, onWall, overlap, wallOutline } from './geometry.ts'
 import { footprint, heights, type Items, itemOf, roomAt, wallShapes } from './layout.ts'
 import type { Design, Flat, Point } from './schema.ts'
 
@@ -65,10 +65,6 @@ export function standingPlace(flat: Flat, design: Design, items: Items, roomId: 
 export function indoors(flat: Flat, point: Point) {
   return (
     flat.rooms.some((r) => contains(r.polygon, point)) ||
-    flat.walls.some((wall) => {
-      const { length } = wallAxes(wall)
-      const half = wall.thickness / 2 + 150
-      return contains([onWall(wall, 0, -half), onWall(wall, length, -half), onWall(wall, length, half), onWall(wall, 0, half)], point)
-    })
+    flat.walls.some((wall) => contains(wallOutline(wall, wall.thickness / 2 + 150), point))
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, DoubleSide } from 'three'
-import { metres, onWall, wallAxes } from '../model/geometry.ts'
+import { metres, onWall, strips, wallAxes } from '../model/geometry.ts'
 import { doorSweep } from '../model/layout.ts'
 import type { Flat, Point, Wall } from '../model/schema.ts'
 
@@ -12,12 +12,10 @@ export function PlanWalls({ flat }: { flat: Flat }) {
     const top = metres(flat.ceilingHeight) + LIFT
     const quads = { solid: [] as number[], glass: [] as number[] }
     const quad = (to: number[], wall: Wall, u0: number, u1: number, half: number, y: number) => {
-      const at = (u: number, v: number) => {
-        const [x, z] = onWall(wall, u, v)
-        return [metres(x), y, metres(z)]
+      for (const shape of strips(wall, u0, u1, half)) {
+        const [a, b, c, d] = shape.map(([x, z]) => [metres(x), y, metres(z)]) as [number[], number[], number[], number[]]
+        to.push(...a, ...c, ...b, ...a, ...d, ...c)
       }
-      const [a, b, c, d] = [at(u0, -half), at(u1, -half), at(u1, half), at(u0, half)]
-      to.push(...a, ...c, ...b, ...a, ...d, ...c)
     }
     for (const wall of flat.walls) {
       const half = wall.thickness / 2

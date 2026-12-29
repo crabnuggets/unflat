@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach } from 'vitest'
 import { sampleDesign, sampleFlat } from '../server/sample.ts'
 import { Storage } from '../server/storage.ts'
-import { Design, Item, Spot } from '../src/model/schema.ts'
+import { Design, Flat, Item, Spot } from '../src/model/schema.ts'
 
 type Size = [number, number, number]
 
@@ -38,6 +38,46 @@ export const spot = (id: string, selected: string, position: [number, number], r
 
 /** The sample flat with only these pieces in it. */
 export const designOf = (...spots: Spot[]) => Design.parse({ ...sampleDesign, spots })
+
+/** A made-up flat with a wall that can bend, `kitchen-west`, and an outside corner to round, at [5000, 3100]. */
+export const curveFlat = Flat.parse({
+  ...sampleFlat,
+  id: 'curve-flat',
+  walls: [
+    { id: 'north', start: [-200, -100], end: [9200, -100], thickness: 200, structural: true },
+    { id: 'west', start: [-100, 0], end: [-100, 6000], thickness: 200, structural: true },
+    { id: 'south', start: [-200, 6100], end: [9200, 6100], thickness: 200, structural: true },
+    { id: 'east', start: [9100, 0], end: [9100, 6000], thickness: 200, structural: true },
+    { id: 'bed-west', start: [5050, 0], end: [5050, 3100], thickness: 100 },
+    { id: 'bed-south', start: [5100, 3050], end: [9000, 3050], thickness: 100 },
+    { id: 'kitchen-west', start: [6550, 3100], end: [6550, 6000], thickness: 100 },
+  ],
+  openings: [
+    { id: 'front-door', wall: 'south', kind: 'entrance-door', at: 1200, width: 950, height: 2100, sill: 0, hinge: 'end', swing: 'a' },
+    { id: 'living-window', wall: 'north', kind: 'window', at: 2600, width: 2400, height: 1800, sill: 600 },
+    { id: 'bedroom-window', wall: 'north', kind: 'window', at: 7200, width: 1800, height: 1800, sill: 600 },
+    { id: 'kitchen-window', wall: 'south', kind: 'window', at: 8000, width: 1500, height: 1200, sill: 1200 },
+    { id: 'bed-door', wall: 'bed-west', kind: 'door', at: 1200, width: 850, height: 2100, sill: 0, hinge: 'start', swing: 'a' },
+    { id: 'kitchen-door', wall: 'bed-south', kind: 'door', at: 2900, width: 850, height: 2100, sill: 0, hinge: 'start', swing: 'b' },
+  ],
+  rooms: [
+    { id: 'living', name: 'Living', kind: 'living', polygon: [[0, 0], [5000, 0], [5000, 3100], [6500, 3100], [6500, 6000], [0, 6000]] },
+    { id: 'bedroom', name: 'Bedroom', kind: 'bedroom', polygon: [[5100, 0], [9000, 0], [9000, 3000], [5100, 3000]] },
+    { id: 'kitchen', name: 'Kitchen', kind: 'kitchen', polygon: [[6600, 3100], [9000, 3100], [9000, 6000], [6600, 6000]] },
+  ],
+})
+
+/** The curve flat with its bent wall, its rounded corner and a cove in every room. */
+export const curveDesign = Design.parse({
+  ...sampleDesign,
+  id: 'curve-design',
+  flat: 'curve-flat',
+  rooms: { living: sampleDesign.rooms.living, bedroom: sampleDesign.rooms.bedroom, kitchen: sampleDesign.rooms.bath },
+  spots: [],
+  coves: { living: 300, bedroom: 200, kitchen: 150 },
+  bends: { 'kitchen-west': -400 },
+  corners: [{ room: 'living', at: [5000, 3100], radius: 250 }],
+})
 
 const cleanUps: (() => void)[] = []
 afterEach(() => {

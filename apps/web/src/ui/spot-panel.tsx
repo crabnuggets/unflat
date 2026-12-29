@@ -15,6 +15,7 @@ import {
   select,
   useStore,
 } from '../state/store.ts'
+import { useFlat } from '../state/use-shown.ts'
 import { NameField } from './name-field.tsx'
 import { NumberField } from './number-field.tsx'
 import { Swatches } from './swatches.tsx'
@@ -29,7 +30,7 @@ export function SpotPanel({ id }: { id: string }) {
 
 function Open({ spot }: { spot: Spot }) {
   const design = useStore((s) => s.design)!
-  const flat = useStore((s) => s.flat)!
+  const flat = useFlat()
   const items = useStore((s) => s.items)
   const item = itemOf(spot, items)
   const wrong = useMemo(() => problems(spot, flat, design, items), [spot, flat, design, items])
@@ -169,7 +170,7 @@ function Open({ spot }: { spot: Spot }) {
 /** The furniture that could stand here. Pointing at one tries it in place; choosing it keeps it. */
 function Options({ spot }: { spot: Spot }) {
   const design = useStore((s) => s.design)!
-  const flat = useStore((s) => s.flat)!
+  const flat = useFlat()
   const items = useStore((s) => s.items)
   const wait = useRef(0)
   useEffect(() => () => clearTimeout(wait.current), [])

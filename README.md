@@ -23,13 +23,18 @@ With no data it opens a made-up one-bedroom flat. The flat is empty until you [b
 - **Overview** shows the whole flat from a corner. **Plan** looks straight down and shows sizes and clearances. **Walk** puts you in the room at eye level, with a slider for the time of day.
 - Click a room on the small plan to go there, or click a piece of furniture to select it. Drag a piece to move it. It snaps to walls and warns you when it does not fit.
 - Each place for a piece is a spot, such as "Sofa". A spot holds several options, and switching between them never moves the spot. Point at an option to see it in place before you choose it.
+- Click a room and go to **Curves** to change its shape. You can add a cove, which is a curve between the walls and the ceiling, bend a wall, or round an outside corner. Curves belong to the design, so your other designs keep straight walls. Coves only show in **Walk**.
 - Open the menu on the design's name to compare two designs side by side.
 - If you only know the size of a piece, add it by its width, depth and height. It shows as a plain box until it is modelled.
 - Your changes save as you make them. Copy a design to try something without losing the original.
 
+Structural walls, outside walls, low walls and walls with a door or window stay straight. The app says why when a curve does not fit.
+
+After you update Unflat, restart the app and Claude Code. An older copy that is still running removes the curves from any design it saves.
+
 ## Let Claude change a design
 
-Start [Claude Code](https://claude.com/claude-code) in this folder and allow the `unflat` server when it asks. It does not connect from a subfolder. Then ask for what you want, such as "move the sofa under the window" or "offer two more dining tables".
+Start [Claude Code](https://claude.com/claude-code) in this folder and allow the `unflat` server when it asks. It does not connect from a subfolder. Then ask for what you want, such as "move the sofa under the window", "offer two more dining tables" or "bend the wall between the living room and the bedroom".
 
 Claude works on the design you have open. The app shows each change about a second after it is saved, and Undo takes it back. If the app is closed there is no undo, so ask Claude to make a copy first.
 

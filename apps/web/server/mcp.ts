@@ -6,7 +6,7 @@ import { applyChanges, Change, Name } from '../src/model/changes.ts'
 import { CEILINGS, DOORS, FINISHES, FLOORS, WALLS } from '../src/model/finishes.ts'
 import { Design, NewItem } from '../src/model/schema.ts'
 import { dataDir } from './data-dir.ts'
-import { describeDesign, describeItem, describeSpot } from './describe.ts'
+import { describeDesign, describeEdit, describeItem } from './describe.ts'
 import { addNewItem, slug } from './new-item.ts'
 import { openStorage } from './open.ts'
 
@@ -20,7 +20,9 @@ Lengths are millimetres. On the plan, x runs right and y runs down the page. Rot
 
 If the design is open in the app, the user sees a change within a second or so and can undo it there. When it is not open, there is no undo. For a big redesign, work on a copy unless the user asked to change that design.
 
-After edit_design, check "problems" and "room" of each spot in the reply, and correct what does not fit.`
+After edit_design, check "problems" and "room" of each spot in the reply, and correct what does not fit.
+
+A design can also have coves, bent walls and rounded outside corners. They change the shape of its rooms, so read the design again before placing furniture near one.`
 
 const storage = openStorage()
 const library = () => new Map(storage.items().map((item) => [item.id, item]))
@@ -60,7 +62,10 @@ serveStdio(() => {
   server.registerTool(
     'get_design',
     {
-      description: `Read a design: its rooms, doors, windows and spots. Give a room to read only that room.
+      description: `Read a design: its rooms, walls, doors, windows and spots. Give a room to read only that room.
+- cove: the radius of the curve between a room's walls and its ceiling. "coveProblems" is what it covers.
+- walls: "bend" is how far the middle of a wall is bent, and into which room. "most" is the furthest it can go. "staysStraight" is why it cannot be bent. "from" and "to" are its ends before any bending.
+- corners: the outside corners that can be rounded, with the smallest radius each can have ("least") and the room behind it.
 - openings: "from" and "to" are the ends of a door or window on the plan. "opensInto" is the room a door swings into.
 - finishes: the parts of the chosen item that can be painted, with the finish each one has.
 - clear: free distance on each side to the nearest wall or piece, as seen when facing the piece. 0 is touching. A side is left out when nothing is there. Go by "problems" instead for a piece that overlaps something.
@@ -148,7 +153,8 @@ Fields that are not set are left out.`,
 - Floor and ceiling pieces go exactly to the position given, without snapping to anything.
 - A wall piece given a position hangs on the nearest wall and turns to face away from it.
 - Pieces standing on a spot move, turn and go with it.
-A piece that does not fit is still placed. The reply has each spot that changed, with its problems.`,
+- A bend or a corner is refused if the wall cannot have it, with the reason.
+A piece that does not fit is still placed. The reply has each spot that changed or whose problems changed, and what a cove newly covers.`,
       inputSchema: z.object({ design: DesignId, changes: z.array(Change).min(1) }),
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
@@ -158,14 +164,7 @@ A piece that does not fit is still placed. The reply has each spot that changed,
       const next = applyChanges(design, flat, items, changes)
       if (JSON.stringify(next) === JSON.stringify(design)) return reply({ saved: false, reason: 'The design is already like that' })
       storage.saveDesign(next, version)
-      const before = new Map(design.spots.map((s) => [s.id, s]))
-      const after = new Set(next.spots.map((s) => s.id))
-      return reply({
-        saved: true,
-        open: storage.onScreen() === id,
-        changed: next.spots.filter((s) => before.get(s.id) !== s).map((s) => describeSpot(s, flat, next, items)),
-        removed: design.spots.filter((s) => !after.has(s.id)).map((s) => s.id),
-      })
+      return reply({ saved: true, open: storage.onScreen() === id, ...describeEdit(design, next, flat, items) })
     },
   )
 

@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import { area, metres, roomiest } from '../model/geometry.ts'
 import { baseHeight, clearances, heights, itemOf } from '../model/layout.ts'
 import { useStore } from '../state/store.ts'
-import { useShown } from '../state/use-shown.ts'
+import { useFlat, useShown } from '../state/use-shown.ts'
 
 /** The SVG over the canvas that dimension lines and room names are drawn in. */
 export const layer: { current: SVGSVGElement | null } = { current: null }
@@ -26,7 +26,7 @@ export function Annotations() {
   const view = useStore((s) => s.view)
   const looking = useStore((s) => s.looking)
   const selection = useStore((s) => s.selection)
-  const flat = useStore((s) => s.flat)!
+  const flat = useFlat()
   const items = useStore((s) => s.items)
   const design = useShown()!
   const comparing = useStore((s) => s.comparison !== null)

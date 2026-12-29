@@ -87,11 +87,19 @@ function faceRuns(flat: Flat, wall: Wall) {
 
 function findRuns(flat: Flat, wall: Wall, side: 1 | -1) {
   const { length } = wallAxes(wall)
+  const beside = (u: number) => {
+    const point = onWall(wall, u, side * (wall.thickness / 2 + 40))
+    return flat.rooms.find((r) => contains(r.polygon, point))
+  }
+  // A bent wall has one room on each side. Pascal measures its paint along the straight line between its ends, which the outside of a bend passes.
+  if (wall.bend) {
+    const room = beside(length / 2)
+    return room ? [{ room: room.id, from: -wall.thickness, to: length + wall.thickness }] : []
+  }
   const step = 20
   const runs: Run[] = []
   for (let u = step / 2; u < length; u += step) {
-    const point = onWall(wall, u, side * (wall.thickness / 2 + 40))
-    const room = flat.rooms.find((r) => contains(r.polygon, point))
+    const room = beside(u)
     if (!room) continue
     const last = runs.at(-1)
     // A little too long, so the paint always reaches into the corners.
@@ -118,6 +126,8 @@ function wallNodes(flat: Flat, design: Design, wall: Wall): AnyNode[] {
       start: toMetres(wall.start),
       end: toMetres(wall.end),
       thickness: metres(wall.thickness),
+      // Always given, as `sync.ts` only writes the fields it is given and has to straighten a wall again.
+      curveOffset: metres(wall.bend ?? 0),
       height: metres(height),
       frontSide: 'interior',
       backSide: 'interior',

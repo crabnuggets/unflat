@@ -3,6 +3,7 @@ import * as changes from '../model/changes.ts'
 import { roomiest } from '../model/geometry.ts'
 import { itemOf, type Items, normal, place, roomOf } from '../model/layout.ts'
 import type { Design, DesignSummary, Flat, Item, NewItem, Point, RoomFinish, Spot } from '../model/schema.ts'
+import { shaped } from '../model/shaped.ts'
 import { standingPlace } from '../model/standing.ts'
 import { api, SaveConflict } from './api.ts'
 
@@ -20,6 +21,7 @@ export interface Comparison {
 interface State {
   status: 'loading' | 'ready' | 'failed'
   failure: string
+  /** As imported. `shaped` gives the one to draw and to measure in. */
   flat: Flat | null
   designs: DesignSummary[]
   items: Items
@@ -34,6 +36,8 @@ interface State {
   trying: string | null
   /** The design with a piece being dragged, until it is dropped. */
   dragged: Design | null
+  /** The wall or outside corner whose number is being changed, to show on the small plan. */
+  marked: { wall: string } | { at: Point } | null
   /** The spot under the pointer, or under the crosshair when walking. */
   pointingAt: string | null
   /** Whether the mouse is turning the view, when walking. */
@@ -65,6 +69,7 @@ export const useStore = create<State>(() => ({
   selection: null,
   trying: null,
   dragged: null,
+  marked: null,
   pointingAt: null,
   looking: false,
   adding: null,
@@ -294,6 +299,17 @@ export function finishRoom(id: string, change: Partial<RoomFinish>) {
   edit((d) => ({ ...d, rooms: { ...d.rooms, [id]: { ...d.rooms[id]!, ...change } } }))
 }
 
+/** Changes the shape of the flat in the open design. Returns why it cannot, or nothing. */
+export function shape(change: Extract<changes.Change, { do: 'room' | 'bend' | 'corner' }>, merge: string) {
+  const { flat, items } = get()
+  try {
+    edit((d) => changes.apply(d, flat!, items, change), merge)
+    return ''
+  } catch (error) {
+    return (error as Error).message
+  }
+}
+
 export function removeSpot(id: string) {
   const { design } = get()
   const spot = design?.spots.find((s) => s.id === id)
@@ -325,7 +341,7 @@ export function addOption(spot: string, item: string) {
 /** Adds a spot holding `item` in the middle of a room. */
 export function addSpot(item: Item, room: string) {
   const { design, flat } = get()
-  const outline = flat?.rooms.find((r) => r.id === room)?.polygon
+  const outline = design && flat && shaped(flat, design).rooms.find((r) => r.id === room)?.polygon
   if (!design || !outline) return
   const spot = changes.newSpot(design, item, roomiest(outline))
   edit((d) => ({ ...d, spots: [...d.spots, spot] }))
@@ -349,7 +365,7 @@ export function selectedRoom() {
   if (!flat || !design || !selection) return null
   if (selection.kind === 'room') return selection.id
   const spot = design.spots.find((s) => s.id === selection.id)
-  return (spot && roomOf(flat, spot)?.id) ?? null
+  return (spot && roomOf(shaped(flat, design), spot)?.id) ?? null
 }
 
 /** Points the camera at the selected room or piece, or at the whole flat. */
@@ -361,7 +377,7 @@ export const setView = (view: View) => set({ view, comparison: null, pointingAt:
 export function walkIn(room: string | null) {
   const { flat, design, items } = get()
   if (!flat || !design) return
-  set({ walk: standingPlace(flat, design, items, room), selection: null })
+  set({ walk: standingPlace(shaped(flat, design), design, items, room), selection: null })
   setView('walk')
 }
 

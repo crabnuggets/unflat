@@ -25,6 +25,14 @@ describe('designs', () => {
     expect(storage.designs()).toMatchObject([{ version: 1 }])
   })
 
+  it('opens a design from before there were curves', () => {
+    const storage = temporaryStorage()
+    const { coves: _, bends: __, corners: ___, ...old } = sampleDesign
+    storage.saveFlat(sampleFlat)
+    storage.saveDesign(old as typeof sampleDesign, 0)
+    expect(storage.design(old.id).design).toMatchObject({ coves: {}, bends: {}, corners: [] })
+  })
+
   it('brings back a deleted design', () => {
     const storage = withSample()
     storage.deleteDesign(sampleDesign.id)

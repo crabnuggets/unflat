@@ -1,11 +1,14 @@
-import { AnyNode, buildWallFinishLayout, getWallFaceAtLocalPoint, resolveWallFinish, type WallNode } from '@pascal-app/core'
+import { AnyNode, buildWallFinishLayout, getWallCurveFrameAt, getWallFaceAtLocalPoint, resolveWallFinish, type WallNode } from '@pascal-app/core'
 import { Box3, Mesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { boxModel } from '../src/model/box-model.ts'
+import { onWall, wallAxes } from '../src/model/geometry.ts'
+import { shaped } from '../src/model/shaped.ts'
 import { buildScene, recoloured, sceneMaterials, spotNodeId } from '../src/scene/build-scene.ts'
 import { reveals } from '../src/scene/reveals.ts'
-import { designOf, items, sampleDesign, sampleFlat, spot } from './fixtures.ts'
+import { trims } from '../src/scene/trim.ts'
+import { curveDesign, curveFlat, designOf, items, sampleDesign, sampleFlat, spot } from './fixtures.ts'
 
 describe('buildScene', () => {
   const { nodes } = buildScene(sampleFlat, sampleDesign, items)
@@ -67,6 +70,58 @@ describe('buildScene', () => {
     const node = buildScene(sampleFlat, designOf(table, lamp), items).nodes[spotNodeId('lamp')] as any
     expect(node.position[1]).toBe(0.48)
   })
+})
+
+describe('a flat with curves', () => {
+  const nodesOf = (design: typeof curveDesign) => buildScene(shaped(curveFlat, design), design, items).nodes
+  const wall = (nodes: ReturnType<typeof nodesOf>, id: string) => nodes[`wall_${id}` as keyof typeof nodes] as WallNode
+
+  it('makes only nodes that Pascal accepts', () => {
+    for (const node of Object.values(nodesOf(curveDesign))) expect(AnyNode.safeParse(node).success, node.id).toBe(true)
+  })
+
+  it('bends the wall the way the model does', () => {
+    const [node, own] = [wall(nodesOf(curveDesign), 'kitchen-west'), shaped(curveFlat, curveDesign).walls.find((w) => w.id === 'kitchen-west')!]
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const { point } = getWallCurveFrameAt(node, t)
+      const [x, y] = onWall(own, t * wallAxes(own).length, 0)
+      expect(point.x * 1000).toBeCloseTo(x, 1)
+      expect(point.y * 1000).toBeCloseTo(y, 1)
+    }
+  })
+
+  it('says that a straight wall is straight, so that undoing a bend shows', () => {
+    const nodes = nodesOf({ ...curveDesign, bends: {} })
+    expect(wall(nodes, 'kitchen-west')).toMatchObject({ curveOffset: 0 })
+    expect(wall(nodes, 'north')).toMatchObject({ curveOffset: 0 })
+  })
+
+  it('paints each side of a bent wall for its own room', () => {
+    const node = wall(nodesOf(curveDesign), 'kitchen-west')
+    const finishAt = (side: number, t: number) => {
+      const length = Math.hypot(node.end[0] - node.start[0], node.end[1] - node.start[1])
+      const face = side > 0 ? 'a' : 'b'
+      const hit = resolveWallFinish(buildWallFinishLayout(node, []), face, t * length, 1)
+      return hit.source === 'slot' ? node.slots![face] : hit.ref
+    }
+    for (const t of [0.01, 0.5, 0.99]) {
+      expect(new Set([finishAt(1, t), finishAt(-1, t)])).toEqual(new Set(['scene:mat_wall-white', 'scene:mat_wall-tile-white']))
+      expect(finishAt(1, t)).toBe(finishAt(1, 0.5))
+    }
+  })
+})
+
+it('runs the skirting round bends and rounded corners', () => {
+  const flat = shaped(curveFlat, curveDesign)
+  const { polygon } = flat.rooms.find((r) => r.id === 'living')!
+  // The front face of each board, as its ends on the plan in mm.
+  const boards = trims(flat, curveDesign)
+    .filter((r) => r.finish === 'lacquer-white' && r.normal[1] === 0 && r.corners[0][1] === 0 && r.corners[2][1] > 0.07 && r.corners[2][1] < 0.08)
+    .map((r) => [r.corners[0], r.corners[1]].map(([x, , y]) => [x * 1000, y * 1000] as const))
+  const reach = (x: number, y: number) => Math.min(...boards.flat().map((p) => Math.hypot(p[0] - x, p[1] - y)))
+  const curved = polygon.filter(([x, y]) => y > 2850 && y < 5999 && x > 5000)
+  expect(curved.length).toBeGreaterThan(40)
+  for (const [x, y] of curved) expect(reach(x, y)).toBeLessThan(20)
 })
 
 it('covers every edge of every opening in paint', () => {

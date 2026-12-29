@@ -2,10 +2,12 @@ import { X } from 'lucide-react'
 import { CEILINGS, DOORS, FLOORS, WALLS } from '../model/finishes.ts'
 import { area, bounds } from '../model/geometry.ts'
 import { edit, finishRoom, select, useStore } from '../state/store.ts'
+import { useFlat } from '../state/use-shown.ts'
+import { Curves } from './curves.tsx'
 import { Swatches } from './swatches.tsx'
 
 export function RoomPanel({ id }: { id: string }) {
-  const flat = useStore((s) => s.flat)!
+  const flat = useFlat()
   const design = useStore((s) => s.design)!
   const room = flat.rooms.find((r) => r.id === id)
   const finish = design.rooms[id]
@@ -45,6 +47,7 @@ export function RoomPanel({ id }: { id: string }) {
           </button>
         )}
       </section>
+      {room.kind !== 'ledge' && <Curves room={id} />}
       <section>
         <h3>Whole flat</h3>
         <Swatches label="Doors" value={design.doors} choices={DOORS} onChange={(doors) => edit((d) => ({ ...d, doors }))} />

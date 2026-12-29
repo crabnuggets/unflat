@@ -1,4 +1,4 @@
-import { metres, onWall, wallAxes } from '../model/geometry.ts'
+import { metres, onWall, toWall, wallAxes } from '../model/geometry.ts'
 import { roomAt } from '../model/layout.ts'
 import type { Design, Flat, Point, Wall } from '../model/schema.ts'
 
@@ -23,7 +23,7 @@ export function reveals(flat: Flat, design: Design): Reveal[] {
   const paint = (room: string | undefined) => design.rooms[room ?? '']?.walls ?? 'wall-white'
 
   for (const wall of flat.walls) {
-    const { length, along } = wallAxes(wall)
+    const { length } = wallAxes(wall)
     const half = wall.thickness / 2
     const top = wall.height ?? flat.ceilingHeight
     const at = (u: number, v: number, y: number): Vec => {
@@ -31,16 +31,20 @@ export function reveals(flat: Flat, design: Design): Reveal[] {
       return [metres(x), metres(y), metres(z)]
     }
     const roomBeside = (u: number, side: number) => roomAt(flat, onWall(wall, u, side * (half + 40)))?.id
-    const flatNormal = (way: number): Vec => [along[0] * way, 0, along[1] * way]
+    const flatNormal = (way: number, u = 0): Vec => {
+      const { along } = wallAxes(wall, u)
+      return [along[0] * way, 0, along[1] * way]
+    }
 
     for (const [u, way] of [[-LIFT, -1], [length + LIFT, 1]] as const) {
+      if (way < 0 ? wall.mitre?.start : wall.mitre?.end) continue
       const face = [-half * 0.9, 0, half * 0.9].map((v) => onWall(wall, u + way * 5, v))
       if (face.every((p) => insideAnother(flat, wall, p))) continue
       const facing = roomAt(flat, onWall(wall, u + way * 60, 0))?.id
       found.push({
         finish: paint(facing ?? roomBeside(u - way * 60, 1) ?? roomBeside(u - way * 60, -1)),
         corners: [at(u, -half, 0), at(u, half, 0), at(u, half, top), at(u, -half, top)],
-        normal: flatNormal(way),
+        normal: flatNormal(way, u),
       })
     }
 
@@ -80,11 +84,8 @@ export function reveals(flat: Flat, design: Design): Reveal[] {
 function insideAnother(flat: Flat, own: Wall, point: Point) {
   return flat.walls.some((wall) => {
     if (wall === own || (wall.height ?? flat.ceilingHeight) < (own.height ?? flat.ceilingHeight)) return false
-    const { length, along, toA } = wallAxes(wall)
-    const from = [point[0] - wall.start[0], point[1] - wall.start[1]] as const
-    const u = from[0] * along[0] + from[1] * along[1]
-    const v = from[0] * toA[0] + from[1] * toA[1]
-    return u > 0 && u < length && Math.abs(v) < wall.thickness / 2
+    const [u, v] = toWall(wall, point)
+    return u > 0 && u < wallAxes(wall).length && Math.abs(v) < wall.thickness / 2
   })
 }
 
