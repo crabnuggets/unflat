@@ -25,7 +25,7 @@ export function exportData(storage: Storage, from: string, to: string) {
     if (things.length > 0) mkdirSync(join(to, kind), { recursive: true })
     for (const thing of things) writeFileSync(join(to, kind, `${thing.id}.json`), `${JSON.stringify(thing, null, 2)}\n`)
   }
-  for (const { id } of found.comments) cpSync(join(storage.pictures, `${id}.webp`), join(to, 'comments', `${id}.webp`))
+  cpSync(storage.pictures, join(to, 'comments'), { recursive: true })
   if (existsSync(join(from, MOOD_BOARDS))) cpSync(join(from, MOOD_BOARDS), join(to, MOOD_BOARDS), { recursive: true })
   return found
 }

@@ -921,8 +921,7 @@ h3 {
   scrollbar-width: thin;
 }
 
-.comments .pin,
-.panel-head .pin {
+.comments .pin {
   flex: none;
   border: 0;
   box-shadow: none;

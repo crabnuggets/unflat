@@ -65,6 +65,7 @@ export function PlaceComment() {
     if (!placing) return
     const canvas = gl.domElement
     const aimed = document.pointerLockElement === canvas
+    let live = true
 
     const pin = async (on: Vector2) => {
       if (useStore.getState().commenting !== 'placing') return
@@ -83,8 +84,8 @@ export function PlaceComment() {
       const picture = await taken
       const from = toPlace(camera.position)
       const draft: Draft = { ...pinned, from, picture: await ringed(picture, toScene(pinned.point).project(camera)) }
-      // Escape, or another design, ends the placing while the picture is taken.
-      if (useStore.getState().commenting === 'taking') useStore.setState({ commenting: draft })
+      // The user can cancel while the picture is taken, and place another pin.
+      if (live) useStore.setState({ commenting: draft })
     }
 
     let down: PointerEvent | null = null
@@ -108,6 +109,9 @@ export function PlaceComment() {
       document.exitPointerLock()
     }
     return () => {
+      live = false
+      // The view was changed, so the picture would not show what was clicked.
+      if (useStore.getState().commenting === 'taking') useStore.setState({ commenting: 'placing' })
       canvas.style.cursor = ''
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointerup', onUp)
