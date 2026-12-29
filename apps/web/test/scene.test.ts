@@ -3,7 +3,7 @@ import { Box3, Mesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { boxModel } from '../src/model/box-model.ts'
-import { buildScene, sceneMaterials, spotNodeId } from '../src/scene/build-scene.ts'
+import { buildScene, recoloured, sceneMaterials, spotNodeId } from '../src/scene/build-scene.ts'
 import { reveals } from '../src/scene/reveals.ts'
 import { designOf, items, sampleDesign, sampleFlat, spot } from './fixtures.ts'
 
@@ -25,6 +25,17 @@ describe('buildScene', () => {
   it('uses only finishes that exist', () => {
     const used = JSON.stringify(nodes).match(/scene:mat_[a-z0-9-]+/g)!
     for (const ref of new Set(used)) expect(sceneMaterials).toHaveProperty([ref.slice('scene:'.length)])
+  })
+
+  it('has a material for every finish in a colour of its own', () => {
+    const table = { ...spot('table', 'dining-oak-rect', [2700, 4100]), candidates: ['dining-oak-rect', 'dining-oak-round'], finishes: { 'dining-oak-rect': { body: 'oak-light#7a4e33' }, 'dining-oak-round': { top: 'oak-light#111111' } } }
+    const design = { ...designOf(table), doors: 'lacquer-white#222222' }
+    design.rooms = { ...design.rooms, living: { floor: 'floor-oak#333333', walls: 'wall-cream#444444', ceiling: 'wall-white#555555' } }
+    const own = new Map(recoloured(design).map((m) => [m.id, m]))
+    const used = JSON.stringify(buildScene(sampleFlat, design, items).nodes).match(/scene:mat_[a-z0-9-]+#[0-9a-f]{6}/g)!
+    expect(new Set(used).size).toBe(5)
+    for (const ref of used) expect([...own.keys()]).toContain(ref.slice('scene:'.length))
+    expect([...own.keys()]).toContain('mat_oak-light#111111')
   })
 
   it('keeps a piece at its locked size, in metres', () => {

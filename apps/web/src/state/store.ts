@@ -79,6 +79,9 @@ const { getState: get, setState: set } = useStore
 
 const LAST = 'unflat:last-design'
 
+/** The room to frame, when Claude opened this page to take a picture. Nobody is looking at it. */
+const picture = () => new URLSearchParams(location.search).get('picture')
+
 export async function load() {
   try {
     const home = await api.home()
@@ -88,7 +91,9 @@ export async function load() {
     if (!first || !flat) throw new Error('There is no design to open. Import a flat first.')
     const { design, version } = await api.design(first.id)
     const items = new Map(home.items.map((i) => [i.id, i]))
-    set({ status: 'ready', flat, items, design, version, designs: home.designs.filter((d) => d.flat === flat.id) })
+    const room = flat.rooms.find((r) => r.id === picture())
+    const selection = room ? ({ kind: 'room', id: room.id } as const) : null
+    set({ status: 'ready', flat, items, design, version, selection, designs: home.designs.filter((d) => d.flat === flat.id) })
     void refresh()
   } catch (error) {
     set({ status: 'failed', failure: (error as Error).message })
@@ -184,7 +189,7 @@ function show(design: Design, version: number) {
  */
 export async function refresh() {
   const id = get().design?.id
-  if (!id) return
+  if (!id || picture() !== null) return
   try {
     const designs = (await api.open(id)).filter((d) => d.flat === get().flat?.id)
     const { design, version } = get()

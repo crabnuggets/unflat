@@ -28,10 +28,17 @@ it('hangs a wall piece on the nearest wall, and puts others exactly where asked'
   expect(spots.find((s) => s.id === 'table')).toMatchObject({ position: [850, 1950] })
 })
 
+it('paints a part in a colour of its own', () => {
+  const { spots } = change({ do: 'paint', spot: 'table', part: 'body', finish: 'oak-light#7A4E33' })
+  expect(spots.find((s) => s.id === 'table')!.finishes).toEqual({ 'dining-oak-rect': { body: 'oak-light#7A4E33' } })
+})
+
 it.each([
   ['a piece on itself, by way of another', { do: 'set', spot: 'table', on: 'lamp' }],
   ['furniture of another kind', { do: 'choose', spot: 'table', item: 'wc-white' }],
   ['a finish the app does not offer there', { do: 'paint', spot: 'table', part: 'body', finish: 'linen-white' }],
+  ['a finish the app does not offer there, in another colour', { do: 'paint', spot: 'table', part: 'body', finish: 'linen-white#7a4e33' }],
+  ['a colour that is not six digits', { do: 'paint', spot: 'table', part: 'body', finish: 'oak-light#7a4' }],
   ['a tiled ceiling', { do: 'room', room: 'living', ceiling: 'wall-tile-white' }],
   ['the last candidate being taken away', { do: 'withdraw', spot: 'table', item: 'dining-oak-rect' }],
 ])('refuses %s', (_, bad) => {

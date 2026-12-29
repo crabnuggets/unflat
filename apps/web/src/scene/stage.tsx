@@ -12,13 +12,14 @@ import { OrbitControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BufferAttribute, BufferGeometry, type DirectionalLight, type Material, type PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from 'three'
+import { finishOf } from '../model/finishes.ts'
 import { bounds, metres } from '../model/geometry.ts'
 import { baseHeight, footprint, itemOf, place, settle, standingOn } from '../model/layout.ts'
 import type { Design, Flat, Point, Spot } from '../model/schema.ts'
 import { indoors, type Standing } from '../model/standing.ts'
 import { moveSpot, select, setView, useStore, type View, walkIn } from '../state/store.ts'
 import { useShown } from '../state/use-shown.ts'
-import { roomOfNode, sceneMaterials, spotNodeId, spotOfNode } from './build-scene.ts'
+import { material, roomOfNode, spotNodeId, spotOfNode } from './build-scene.ts'
 import { Annotations } from './annotations.tsx'
 import { Camera } from './capture.tsx'
 import { youAreHere } from './marker.ts'
@@ -369,16 +370,17 @@ function Reveals({ flat, design }: { flat: Flat; design: Design }) {
       geometry.setAttribute('position', new BufferAttribute(position, 3))
       geometry.setAttribute('normal', new BufferAttribute(normal, 3))
       geometry.setAttribute('uv', new BufferAttribute(uv, 2))
-      return { finish, geometry }
+      const own = material(finishOf(finish) ?? finishOf('wall-white')!)
+      return { finish, geometry, paint: resolveMaterialRef(`scene:${own.id}`, { [own.id]: own }, 'rendered') as Material }
     })
     // Only the wall colours matter, not where the furniture is.
   }, [flat, design.rooms])
   useEffect(() => () => groups.forEach((g) => g.geometry.dispose()), [groups])
-  return groups.map(({ finish, geometry }) => (
+  return groups.map(({ finish, geometry, paint }) => (
     <mesh
       key={finish}
       geometry={geometry}
-      material={resolveMaterialRef(`scene:mat_${finish}`, sceneMaterials, 'rendered') as Material}
+      material={paint}
       receiveShadow
       raycast={() => null}
     />

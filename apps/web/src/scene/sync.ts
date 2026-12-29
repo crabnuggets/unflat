@@ -1,7 +1,7 @@
-import { type AnyNode, type AnyNodeId, useScene } from '@pascal-app/core'
+import { type AnyNode, type AnyNodeId, type SceneMaterialId, useScene } from '@pascal-app/core'
 import type { Items } from '../model/layout.ts'
 import type { Design, Flat } from '../model/schema.ts'
-import { buildScene, sceneMaterials } from './build-scene.ts'
+import { buildScene, recoloured, sceneMaterials } from './build-scene.ts'
 
 let applied: { flat: string; nodes: Record<string, AnyNode> } | null = null
 
@@ -20,9 +20,11 @@ function changed(before: AnyNode, after: AnyNode) {
 export function syncScene(flat: Flat, design: Design, items: Items) {
   const { nodes, rootNodeIds } = buildScene(flat, design, items)
   const scene = useScene.getState()
+  const own = recoloured(design)
   if (applied?.flat !== flat.id) {
-    scene.setScene(nodes, rootNodeIds, { materials: sceneMaterials })
+    scene.setScene(nodes, rootNodeIds, { materials: { ...sceneMaterials, ...Object.fromEntries(own.map((m) => [m.id, m])) } })
   } else {
+    for (const m of own) if (!scene.materials[m.id as SceneMaterialId]) scene.addSceneMaterial(m)
     const before = applied.nodes
     const create = Object.values(nodes)
       .filter((n) => !before[n.id])

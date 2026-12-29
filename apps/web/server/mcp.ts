@@ -1,9 +1,11 @@
+import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { applyChanges, Change, Name } from '../src/model/changes.ts'
 import { CEILINGS, DOORS, FINISHES, FLOORS, WALLS } from '../src/model/finishes.ts'
 import { Design, NewItem } from '../src/model/schema.ts'
+import { dataDir } from './data-dir.ts'
 import { describeDesign, describeItem, describeSpot } from './describe.ts'
 import { addNewItem, slug } from './new-item.ts'
 import { openStorage } from './open.ts'
@@ -41,7 +43,7 @@ serveStdio(() => {
     'list_designs',
     {
       description:
-        'List the flats and designs. "open" marks the design last on screen in the app. It stays marked after the app closes.',
+        'List the flats and designs. "open" marks the design last on screen in the app. It stays marked after the app closes. "moodBoards" is the folder for the pictures that designs were made from.',
       inputSchema: z.object({}),
       annotations: reads,
     },
@@ -50,6 +52,7 @@ serveStdio(() => {
       return reply({
         flats: storage.flats().map(({ id, name, subtitle }) => ({ id, name, subtitle })),
         designs: storage.designs().map(({ version: _, ...d }) => ({ ...d, link: link(d.id), open: d.id === onScreen || undefined })),
+        moodBoards: join(dataDir(), 'mood-boards'),
       })
     },
   )
@@ -97,7 +100,7 @@ Fields that are not set are left out.`,
     'list_finishes',
     {
       description:
-        'List the colours and materials, and which ones floors, walls, ceilings and doors can have. A furniture part takes finishes from the same group as its own. Wood parts also take Paint, Paint parts also take Wood, and Stone and ceramic parts also take Paint.',
+        'List the colours and materials, and which ones floors, walls, ceilings and doors can have. A furniture part takes finishes from the same group as its own. Wood parts also take Paint, Paint parts also take Wood, and Stone and ceramic parts also take Paint. Those three also take Worktop. Any finish can have a colour of its own: oak-light#7a4e33 is the grain of oak-light in walnut brown.',
       inputSchema: z.object({}),
       annotations: reads,
     },

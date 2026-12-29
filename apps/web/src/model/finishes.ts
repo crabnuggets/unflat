@@ -2,7 +2,7 @@
 export interface Finish {
   id: string
   name: string
-  group: 'Wood' | 'Fabric' | 'Paint' | 'Stone and ceramic' | 'Metal' | 'Floor' | 'Wall' | 'Other'
+  group: 'Wood' | 'Fabric' | 'Paint' | 'Stone and ceramic' | 'Worktop' | 'Metal' | 'Floor' | 'Wall' | 'Other'
   color: string
   roughness: number
   metalness?: number
@@ -29,6 +29,8 @@ const LINEN = { texture: 'linen', tile: 0.27, relief: 0.7 }
 const BOUCLE = { texture: 'boucle', tile: 0.34, relief: 0.9 }
 const JUTE = { texture: 'jute', tile: 0.27, relief: 1 }
 const PLASTER = { texture: 'plaster', tile: 3.2, relief: 0.35 }
+const MARBLE = { texture: 'marble', tile: 2.4 }
+const TERRAZZO = { texture: 'terrazzo', tile: 1.2 }
 const PLANKS = { texture: 'planks', tile: 1.7, relief: 0.5 }
 const TILE_600 = { texture: 'tile-600', tile: 1.2, relief: 0.4 }
 const TILE_SQUARE = { texture: 'tile-square', tile: 0.8, relief: 0.5 }
@@ -58,8 +60,11 @@ export const FINISHES: Finish[] = [
   finish('ceramic-white', 'White ceramic', 'Stone and ceramic', '#f3f1ec', 0.25),
   finish('ceramic-stone', 'Stoneware', 'Stone and ceramic', '#b7ab9a', 0.8),
   finish('stone-light', 'Light stone', 'Stone and ceramic', '#dcd6cb', 0.4, PLASTER),
+  finish('marble', 'Marble', 'Worktop', '#f2f0ec', 0.25, MARBLE),
+  finish('terrazzo', 'Terrazzo', 'Worktop', '#efebe4', 0.35, TERRAZZO),
+  finish('steel', 'Stainless steel', 'Worktop', '#c4c5c4', 0.35, { metalness: 0.4, texture: 'steel', tile: 0.6 }),
   finish('metal-black', 'Black metal', 'Metal', '#2b2a28', 0.5, { metalness: 0.6 }),
-  finish('metal-brushed', 'Brushed steel', 'Metal', '#b9b9b6', 0.35, { metalness: 1 }),
+  finish('metal-brushed', 'Brushed steel', 'Metal', '#c4c5c4', 0.35, { metalness: 0.4 }),
   finish('metal-white', 'White metal', 'Metal', '#efeeea', 0.45, { metalness: 0.1 }),
   finish('chrome', 'Chrome', 'Metal', '#d5d7d8', 0.12, { metalness: 1 }),
   finish('brass', 'Brass', 'Metal', '#b59a66', 0.35, { metalness: 1 }),
@@ -75,10 +80,13 @@ export const FINISHES: Finish[] = [
   finish('floor-oak', 'Light oak', 'Floor', '#e2c9a4', 0.6, PLANKS),
   finish('floor-oak-pale', 'Pale oak', 'Floor', '#ebdcc3', 0.65, PLANKS),
   finish('floor-oak-natural', 'Natural oak', 'Floor', '#d3b083', 0.6, PLANKS),
+  finish('floor-herringbone', 'Oak herringbone', 'Floor', '#e2c9a4', 0.6, { texture: 'herringbone', tile: 3.4 }),
   finish('floor-tile-warm', 'Warm white tile', 'Floor', '#eae5db', 0.4, TILE_600),
   finish('floor-tile-stone', 'Stone grey tile', 'Floor', '#cfcac0', 0.55, TILE_600),
   finish('floor-cement', 'Microcement', 'Floor', '#d8d2c6', 0.7, PLASTER),
   finish('floor-tile-small', 'Small square tile', 'Floor', '#d9d2c5', 0.6, TILE_SQUARE),
+  finish('floor-marble', 'Marble', 'Floor', '#f2f0ec', 0.25, MARBLE),
+  finish('floor-terrazzo', 'Terrazzo', 'Floor', '#efebe4', 0.4, TERRAZZO),
   finish('wall-white', 'Soft white', 'Wall', '#f5f3ee', 0.95),
   finish('wall-cream', 'Warm cream', 'Wall', '#efe8da', 0.95),
   finish('wall-limewash', 'Limewash', 'Wall', '#eee7da', 0.95, PLASTER),
@@ -88,10 +96,24 @@ export const FINISHES: Finish[] = [
   finish('wall-tile-white', 'White stacked tile', 'Wall', '#f3f1ea', 0.3, TILE_STACK),
   finish('wall-tile-sand', 'Sand square tile', 'Wall', '#e3d9c8', 0.35, TILE_SQUARE),
   finish('wall-tile-large', 'Large stone tile', 'Wall', '#e2dcd0', 0.45, TILE_600),
+  finish('wall-marble', 'Marble', 'Wall', '#f2f0ec', 0.25, MARBLE),
+  finish('wall-terrazzo', 'Terrazzo', 'Wall', '#efebe4', 0.4, TERRAZZO),
   finish('wall-oak', 'Oak panelling', 'Wall', '#e3cba8', 0.65, OAK),
 ]
 
 export const finishById = new Map(FINISHES.map((f) => [f.id, f]))
+
+const RECOLOURED = /^(.+)(#[0-9a-f]{6})$/i
+
+/** A finish by its ID. `linen-stone#7a3b2a` is Stone linen in another colour, for one that is not in the list. */
+export function finishOf(id: string): Finish | undefined {
+  const [, base = id, color] = id.match(RECOLOURED) ?? []
+  const own = finishById.get(base)
+  return own && color ? { ...own, id, name: `${own.name} in ${color}`, color } : own
+}
+
+/** Whether a finish, in its own colour or another, is one of `choices`. */
+export const among = (choices: Finish[], id: string) => finishOf(id) !== undefined && choices.some((f) => f.id === id.split('#')[0])
 
 /** What a room and its doors can take. */
 export const FLOORS = FINISHES.filter((f) => f.group === 'Floor')
@@ -100,11 +122,12 @@ export const CEILINGS = WALLS.filter((f) => !f.texture)
 export const DOORS = FINISHES.filter((f) => (f.group === 'Paint' || f.group === 'Wood') && !f.opacity)
 
 const WITH: Partial<Record<Finish['group'], Finish['group'][]>> = {
-  Wood: ['Wood', 'Paint'],
-  Paint: ['Paint', 'Wood'],
+  Wood: ['Wood', 'Paint', 'Worktop'],
+  Paint: ['Paint', 'Wood', 'Worktop'],
   Fabric: ['Fabric'],
   Metal: ['Metal'],
-  'Stone and ceramic': ['Stone and ceramic', 'Paint'],
+  'Stone and ceramic': ['Stone and ceramic', 'Paint', 'Worktop'],
+  Worktop: ['Worktop', 'Stone and ceramic', 'Paint', 'Wood'],
   Floor: ['Floor'],
   Wall: ['Wall'],
 }
