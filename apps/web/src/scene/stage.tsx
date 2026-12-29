@@ -3,6 +3,7 @@ import {
   LiveWalkthroughController,
   resolveMaterialRef,
   SceneEnvironment,
+  setSurfaceRaycastLayers,
   solarClockInstant,
   solarPosition,
   useViewer,
@@ -19,11 +20,12 @@ import { baseHeight, footprint, itemOf, place, settle, standingOn } from '../mod
 import type { Design, Flat, Point, Room, Spot } from '../model/schema.ts'
 import { shaped } from '../model/shaped.ts'
 import { indoors, type Standing } from '../model/standing.ts'
-import { moveSpot, select, setView, useStore, type View, walkIn } from '../state/store.ts'
+import { moveSpot, placeComment, select, selectedRoom, setView, useStore, type View, walkIn } from '../state/store.ts'
 import { useFlat, useShown } from '../state/use-shown.ts'
 import { material, roomOfNode, spotNodeId, spotOfNode } from './build-scene.ts'
 import { Annotations } from './annotations.tsx'
 import { Camera } from './capture.tsx'
+import { Pins, PlaceComment } from './comments.tsx'
 import { youAreHere } from './marker.ts'
 import { FloorAbove, Outside } from './outside.tsx'
 import { PlanWalls } from './plan-walls.tsx'
@@ -93,6 +95,8 @@ export function Stage({ onReady }: { onReady: () => void }) {
       <Picking />
       <Tape />
       <Annotations />
+      <Pins />
+      <PlaceComment />
       <Camera />
     </Viewer>
   )
@@ -120,10 +124,10 @@ function Fill({ flat, minutes }: { flat: Flat; minutes: number }) {
   return <directionalLight ref={light} intensity={strength} />
 }
 
-/** The part of the flat to frame: the selected room, everything, or if asked the surroundings of the selected piece. */
+/** The part of the flat to frame: the selected room or the one with the selected comment, everything, or if asked the surroundings of the selected piece. */
 function framed(flat: Flat, closeUp: boolean) {
   const { selection, design, items } = useStore.getState()
-  const room = selection?.kind === 'room' ? flat.rooms.find((r) => r.id === selection.id) : null
+  const room = selection?.kind === 'spot' ? null : flat.rooms.find((r) => r.id === selectedRoom())
   if (room) return bounds(room.polygon)
   const spot = closeUp && selection?.kind === 'spot' ? design?.spots.find((s) => s.id === selection.id) : null
   const item = spot && itemOf(spot, items)
@@ -315,7 +319,12 @@ function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design:
   }, [camera, from, towards])
 
   // Name what the crosshair is on, a few times a second.
-  const ray = useMemo(() => new Raycaster(), [])
+  const ray = useMemo(() => {
+    const ray = new Raycaster()
+    // Pascal draws some parts merged, and keeps the originals on another layer.
+    setSurfaceRaycastLayers(ray.layers)
+    return ray
+  }, [])
   const last = useRef(0)
   useFrame(({ clock }) => {
     const { x, z } = camera.position
@@ -347,7 +356,11 @@ function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design:
       select({ kind: 'spot', id: pointingAt })
       document.exitPointerLock()
     }
-    const onKey = (e: KeyboardEvent) => e.code === 'KeyF' && document.pointerLockElement && pick()
+    const onKey = (e: KeyboardEvent) => {
+      if (!document.pointerLockElement) return
+      if (e.code === 'KeyF') pick()
+      if (e.code === 'KeyC') placeComment()
+    }
     const onDown = () => document.pointerLockElement && pick()
     const onLock = () => useStore.setState({ looking: document.pointerLockElement === gl.domElement })
     window.addEventListener('keydown', onKey)
@@ -424,9 +437,10 @@ function paintOf(finish: string) {
 function Picking() {
   const { camera, gl, controls, invalidate } = useThree()
   const view = useStore((s) => s.view)
+  const placing = useStore((s) => typeof s.commenting === 'string')
 
   useEffect(() => {
-    if (view === 'walk') return
+    if (view === 'walk' || placing) return
     let dragged = false
 
     const onClick = (e: NodeEvent) => {
@@ -535,7 +549,7 @@ function Picking() {
       emitter.off('node:leave' as never, onLeave as never)
       gl.domElement.style.cursor = ''
     }
-  }, [view, camera, gl, controls, invalidate])
+  }, [view, placing, camera, gl, controls, invalidate])
   return null
 }
 

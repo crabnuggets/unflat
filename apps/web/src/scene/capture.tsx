@@ -10,6 +10,9 @@ export const capture = () =>
     wanted.push(resolve)
   })
 
+/** Whether a picture is about to be taken, so Pascal has to be drawing. */
+export const capturing = () => wanted.length > 0
+
 /** Frames without movement before the picture. Pascal smooths edges over several frames. */
 const SETTLED = 16
 

@@ -158,6 +158,65 @@ export const Design = z.object({
 })
 export type Design = z.infer<typeof Design>
 
+/** Across and down the plan, then height above the floor. */
+const Place = z.tuple([z.number(), z.number(), z.number()])
+export type Place = z.infer<typeof Place>
+
+/** What a comment is pinned to. A pin on a piece or a wall moves with it. */
+export const Pinned = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('spot'),
+    spot: Id,
+    /** The item that was there, because the comment is about that one. */
+    item: Id,
+    part: z.string().optional(),
+    /** From the spot's position and the item's base, along the item's own sides. */
+    offset: Place,
+  }),
+  // Not an `Id`: the arc of a rounded corner has a longer name. The side is kept, because a wall can bend past the pin.
+  z.object({ kind: z.literal('wall'), wall: z.string(), side: z.enum(['a', 'b']) }),
+  z.object({ kind: z.literal('opening'), opening: Id }),
+  z.object({ kind: z.literal('floor') }),
+  z.object({ kind: z.literal('ceiling') }),
+])
+export type Pinned = z.infer<typeof Pinned>
+
+export const CommentText = z.string().trim().min(1, 'Write something first').max(4000)
+
+export const Comment = z.object({
+  id: Id,
+  author: z.string().default('local'),
+  design: Id,
+  /** 1, 2, 3 in its design, so that the user can say "do comment 3". */
+  number: z.number().int().positive(),
+  text: CommentText,
+  on: Pinned,
+  room: Id.nullable(),
+  /** Where the pin was put, and where the user looked from. */
+  point: Place,
+  from: Place,
+  /** Claude marks a comment done. Only the user resolves it. */
+  state: z.enum(['open', 'done', 'resolved']),
+  replies: z.array(z.object({ by: z.enum(['user', 'claude']), text: CommentText, at: z.string() })),
+  createdAt: z.string(),
+})
+export type Comment = z.infer<typeof Comment>
+
+/** What the app sends. The server fills in the rest. */
+export const NewComment = Comment.pick({ text: true, on: true, room: true, point: true, from: true }).extend({
+  /** The view with the pin drawn on it, as a data URL. Every WebP file starts with these letters. */
+  picture: z.string().startsWith('data:image/webp;base64,UklGR', 'Not a WebP picture'),
+})
+export type NewComment = z.infer<typeof NewComment>
+
+/** What the user can do to a comment. */
+export const CommentChange = z.union([
+  z.strictObject({ text: CommentText }),
+  z.strictObject({ reply: CommentText }),
+  z.strictObject({ state: z.enum(['open', 'resolved']) }),
+])
+export type CommentChange = z.infer<typeof CommentChange>
+
 export interface DesignSummary {
   id: string
   flat: string

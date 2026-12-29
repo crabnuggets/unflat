@@ -10,6 +10,7 @@
 | Candidate | A furniture item that could fill a spot. Switching candidates does not move the spot. |
 | Furniture item | A piece in the furniture library, with its size and 3D model. Many spots can use the same one. |
 | Cove | A quarter circle that hollows out the line where a room's walls meet its ceiling. |
+| Comment | A change that the user asks for, pinned to a place in a design. Claude marks it done, and the user resolves it. |
 | Bend | How far the middle of a wall is moved sideways to make it an arc. |
 
 ## Decisions
@@ -26,6 +27,8 @@
 | Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | Sharing needs a hosted server |
 | Claude's access to designs | An MCP server that Claude Code starts, `server/mcp.ts`. It opens the same database as the app | It works when the app is closed, and the private server gets no new way in | Something other than Claude Code on this computer needs it |
 | Colours outside the list of finishes | A finish is an ID, or an ID and a colour, such as `oak-light#7a4e33` | Every mood board has its own colours. In the text of a finish they need no storage, and copying and undo already work. A longer list would crowd every row of swatches | The user wants to name and reuse their own colours |
+| Comments | Stored beside the design, not in it | Undo would take them back, and writing one while Claude edits would be a save conflict | |
+| What a comment is pinned to | The IDs of what was clicked, and a picture of the view | Claude edits by ID and in millimetres, so it does not have to find the place in a picture. The picture is for comments about how something looks | |
 | Mood boards | A skill for Claude Code, not a screen in the app | The app cannot read a picture, and the MCP tools could already make the changes | |
 | Furniture models | Claude + Blender first, [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) for soft or sculpted shapes | Exact dimensions, easy to edit, no per-model fee | Using TRELLIS.2 by hand gets tedious |
 | Model format | GLB | Every modelling method can export it | A method we need cannot export it |
@@ -53,6 +56,9 @@
 - The app and the MCP server change designs through `model/changes.ts`, so that Claude cannot do what the app would not.
 - The MCP server's messages go through stdout. Anything else printed there breaks it, so server code logs to stderr.
 - Deleting a design only hides it.
+- A pin on a piece is kept from the piece's own position, and one on a wall by the wall and its side. The side cannot be worked out later, because a wall can bend past where the pin was.
+- A comment has no version. `changeComment` reads and writes it in one step, because the user and Claude can reply at the same moment.
+- A `pnpm export` from before there were comments leaves them out without saying so.
 - The pictures a design was made from are in `mood-boards/<design ID>/` in the data folder. Nothing else links them to it. `list_designs` gives Claude the folder, because looking for it means looking through the user's private files.
 - `&picture=<room ID>` in a link frames that room and does not mark the design as the open one. Claude uses it to look at its work, and marking it would change which design Claude works on next.
 - Git worktrees all use the main checkout's `data/`, because deleting a worktree would delete anything saved in it. Set `UNFLAT_DATA` to use another folder, for example a copy for testing.
@@ -130,8 +136,8 @@ apps/web/src/state/   The open design, undo and saving
 apps/web/src/ui/      Panels and controls
 apps/web/server/      Storage, the API, backups and the MCP server
 packages/pipeline/    Blender scripts that build the furniture
-.claude/skills/       Instructions for making furniture and for mood boards
-data/                 Floor plan, photos, mood boards, models, database (not in Git)
+.claude/skills/       Instructions for making furniture, for mood boards and for comments
+data/                 Floor plan, photos, mood boards, comment pictures, models, database (not in Git)
 ```
 
 `data/` is not in Git. `pnpm export` copies what the scripts cannot rebuild to a private repo. Never sync `data/` itself with something like Google Drive: copying the database while it is in use can corrupt it.

@@ -38,6 +38,16 @@ Start [Claude Code](https://claude.com/claude-code) in this folder and allow the
 
 Claude works on the design you have open. The app shows each change about a second after it is saved, and Undo takes it back. If the app is closed there is no undo, so ask Claude to make a copy first.
 
+## Leave comments for Claude
+
+Press **Comment**, or C, then click what you want to change: a piece, a wall, a door or window, the floor or the ceiling. In a walk, C comments on what the crosshair is on. Write what you want, and add as many as you like.
+
+Then tell Claude Code "address my comments". It changes the design you have open and replies on each one. A green pin is done and waits for you: resolve it, or reply to ask for more. If a comment is not clear, Claude asks on the pin.
+
+- A pin follows its piece when that moves. It keeps a picture of what you saw when you wrote it.
+- Undo does not remove comments, and a copy of a design starts without any.
+- You can edit a comment until it has a reply.
+
 ## Start from a mood board
 
 Give Claude Code some pictures of a style you like and say "make a design from this mood board". It copies the design you have open, then gives the copy the colours, materials, furniture and lamps in the pictures. Your own design does not change. Say what to keep, such as the kitchen, or which rooms to do.
@@ -60,7 +70,7 @@ pnpm load data/flats/my-flat.json
 
 ## Back up your flat
 
-Your flat, designs, mood boards and the furniture you add by size are only in `data/`, which is not in Git because this repo is public. Make a **private** repo called `unflat-data` next to this one, then run:
+Your flat, designs, comments, mood boards and the furniture you add by size are only in `data/`, which is not in Git because this repo is public. Make a **private** repo called `unflat-data` next to this one, then run:
 
 ```
 pnpm export
@@ -91,6 +101,7 @@ To add a real piece from its listing, ask Claude Code to use the [model-furnitur
 - [Architecture](docs/architecture.md): glossary, decisions, data and sharing rules, and what to know about Pascal
 - [Making a furniture model](.claude/skills/model-furniture/SKILL.md)
 - [Making a design from a mood board](.claude/skills/mood-board/SKILL.md)
+- [Addressing comments](.claude/skills/address-comments/SKILL.md)
 - [Rules for coding agents](AGENTS.md)
 
 ## Accuracy

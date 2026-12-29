@@ -42,6 +42,7 @@ it.each([
 ])('keeps the floor plan from %s', async (_, headers) => {
   expect((await call('GET', '/api/home', undefined, headers)).status).toBe(403)
   expect((await call('GET', '/models/sofa.glb', undefined, headers)).status).toBe(403)
+  expect((await call('GET', '/comments/one.webp', undefined, headers)).status).toBe(403)
 })
 
 it('saves a design once per version', async () => {
@@ -67,4 +68,30 @@ it('turns a size into a piece with a model the browser can cache', async () => {
 it('does not follow a path out of the models folder', async () => {
   expect((await call('GET', '/models/../unflat.db')).status).toBe(418)
   expect((await call('GET', '/models/..%2funflat.db')).status).toBe(418)
+})
+
+const picture = `data:image/webp;base64,${Buffer.from('RIFF\0\0\0\0WEBP').toString('base64')}`
+const comment = { text: ' Warmer ', on: { kind: 'floor' }, room: 'living', point: [1000, 1000, 0], from: [3000, 3000, 1600], picture }
+
+it('numbers comments, and keeps their pictures', async () => {
+  const path = `/api/designs/${sampleDesign.id}/comments`
+  await call('POST', path, comment)
+  const { body } = await call('POST', path, { ...comment, text: 'Second' })
+  expect(body).toMatchObject([{ number: 1, text: 'Warmer', state: 'open', replies: [] }, { number: 2, text: 'Second' }])
+  expect(await call('GET', `/comments/${body[1].id}.webp`)).toMatchObject({ status: 200, body: 'RIFF\0\0\0\0WEBP' })
+  expect((await call('POST', path, { ...comment, text: ' ' })).status).toBe(400)
+  expect((await call('POST', path, { ...comment, picture: 'data:image/webp;base64,PHN2Zz4=' })).status).toBe(400)
+  expect((await call('POST', '/api/designs/none/comments', comment)).status).toBe(404)
+})
+
+it('opens a finished comment again when the user replies, and then no longer lets them edit it', async () => {
+  const { body } = await call('POST', `/api/designs/${sampleDesign.id}/comments`, comment)
+  const change = (value: unknown) => call('POST', `/api/comments/${body[0].id}`, value)
+  expect((await change({ text: 'Cooler' })).body).toMatchObject([{ text: 'Cooler' }])
+  expect((await change({ state: 'resolved' })).body).toMatchObject([{ state: 'resolved' }])
+  expect((await change({ reply: 'Not yet' })).body).toMatchObject([{ state: 'open', replies: [{ by: 'user', text: 'Not yet' }] }])
+  expect((await change({ text: 'Warmer' })).status).toBe(409)
+  // Only Claude says that something is done, and nobody can write as someone else.
+  expect((await change({ state: 'done' })).status).toBe(400)
+  expect((await change({ reply: 'Done', by: 'claude' })).status).toBe(400)
 })

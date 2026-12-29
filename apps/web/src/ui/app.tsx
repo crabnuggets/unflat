@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { layer } from '../scene/annotations.tsx'
 import { Stage } from '../scene/stage.tsx'
-import { duplicateSpot, moveSpot, redo, refresh, removeSpot, rotateSpot, select, undo, useStore } from '../state/store.ts'
+import { duplicateSpot, moveSpot, placeComment, redo, refresh, refreshComments, removeSpot, rotateSpot, select, undo, useStore } from '../state/store.ts'
 import { Catalogue } from './catalogue.tsx'
+import { CommentList } from './comment-list.tsx'
+import { CommentPanel, NewCommentPanel } from './comment-panel.tsx'
 import { Compare } from './compare.tsx'
 import { DesignBar } from './design-bar.tsx'
 import { KeyPlan } from './key-plan.tsx'
@@ -33,12 +35,14 @@ function Workspace() {
   const [ready, setReady] = useState(false)
   const selection = useStore((s) => s.selection)
   const adding = useStore((s) => s.adding)
+  const commenting = useStore((s) => s.commenting)
+  const draft = typeof commenting === 'string' ? null : commenting
   const comparing = useStore((s) => s.comparison !== null)
   const looking = useStore((s) => s.looking)
   const view = useStore((s) => s.view)
   const dragging = useStore((s) => s.dragged !== null)
   // The panel takes its width from the view, which would slide away under a piece being dragged. So it waits for the drop.
-  const wanted = (selection !== null || adding !== null) && !comparing
+  const wanted = (selection !== null || adding !== null || draft !== null) && !comparing
   const [open, setOpen] = useState(wanted)
   if (open !== wanted && !dragging) setOpen(wanted)
   useShortcuts()
@@ -49,6 +53,7 @@ function Workspace() {
       <aside className="side" aria-label="Design and rooms">
         <DesignBar />
         <KeyPlan />
+        <CommentList />
         <SpotList />
       </aside>
       <main className="stage" data-view={view}>
@@ -67,11 +72,15 @@ function Workspace() {
         <Notice />
       </main>
       {open && (
-        <aside className="inspector" aria-label={adding ? 'Furniture' : 'Selection'}>
+        <aside className="inspector" aria-label={adding ? 'Furniture' : draft ? 'New comment' : 'Selection'}>
           {adding ? (
             <Catalogue />
+          ) : draft ? (
+            <NewCommentPanel draft={draft} />
           ) : selection?.kind === 'spot' ? (
             <SpotPanel key={selection.id} id={selection.id} />
+          ) : selection?.kind === 'comment' ? (
+            <CommentPanel key={selection.id} id={selection.id} />
           ) : selection ? (
             <RoomPanel key={selection.id} id={selection.id} />
           ) : null}
@@ -95,7 +104,7 @@ function useRefresh() {
     const tick = async () => {
       if (busy || document.hidden) return
       busy = true
-      await refresh()
+      await Promise.all([refresh(), refreshComments()])
       busy = false
     }
     const timer = setInterval(tick, 1000)
@@ -127,6 +136,7 @@ function useShortcuts() {
         return redo()
       }
       if (e.key === 'Escape') return select(null)
+      if (!command && e.key.toLowerCase() === 'c') return placeComment()
       const spot = selection?.kind === 'spot' ? design?.spots.find((s) => s.id === selection.id) : null
       if (!spot) return
       if (command && e.key.toLowerCase() === 'd') {

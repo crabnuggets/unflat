@@ -1,4 +1,5 @@
 import type { AnyNode, AnyNodeId, SceneMaterial, SceneMaterialId } from '@pascal-app/core'
+import type { Clicked } from '../model/comments.ts'
 import { type Finish, FINISHES, finishOf } from '../model/finishes.ts'
 import { bounds, contains, metres, onWall, wallAxes } from '../model/geometry.ts'
 import { baseHeight, type Items, itemOf } from '../model/layout.ts'
@@ -10,6 +11,17 @@ const LEVEL = 'level_flat'
 export const spotNodeId = (spot: string) => `item_${spot}` as AnyNodeId
 export const spotOfNode = (id: string) => (id.startsWith('item_') ? id.slice(5) : null)
 export const roomOfNode = (id: string) => id.match(/^(?:slab|ceiling|zone)_(?!doorway-)(.+)$/)?.[1] ?? null
+
+/** What a node is, for pinning a comment to it. */
+export function clickedNode(id: string, part?: string): Clicked | null {
+  const [, type, rest] = id.match(/^(item|wall|door|window|slab|ceiling)_(.+)$/) ?? []
+  if (!type || !rest) return null
+  if (type === 'item') return { kind: 'spot', spot: rest, part }
+  if (type === 'wall') return { kind: 'wall', wall: rest }
+  if (type === 'door' || type === 'window') return { kind: 'opening', opening: rest }
+  if (rest.startsWith('doorway-')) return { kind: 'opening', opening: rest.slice('doorway-'.length) }
+  return { kind: type === 'slab' ? 'floor' : 'ceiling' }
+}
 
 export const materialRef = (finish: string) => `scene:mat_${finish}`
 /** The same finish on a part that shines when its lamp is on. Designs only ever store the plain finish. */

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { Design, NewItem } from '../src/model/schema.ts'
+import { type Comment, CommentChange, Design, NewComment, NewItem } from '../src/model/schema.ts'
 import { sendFile } from './files.ts'
 import { addNewItem } from './new-item.ts'
 import { Conflict, NotFound, type Storage } from './storage.ts'
@@ -27,14 +27,36 @@ function send(res: ServerResponse, status: number, value: unknown) {
   res.end(JSON.stringify(value))
 }
 
+function changed(comment: Comment, change: CommentChange): Comment {
+  if ('state' in change) return { ...comment, state: change.state }
+  if ('text' in change) {
+    if (comment.replies.length > 0) throw new Conflict('This comment has a reply now, so add your own instead')
+    return { ...comment, text: change.text }
+  }
+  // Claude only looks at open comments.
+  return { ...comment, state: 'open', replies: [...comment.replies, { by: 'user', text: change.reply, at: new Date().toISOString() }] }
+}
+
 async function route(storage: Storage, method: string, path: string, req: IncomingMessage) {
   if (method === 'GET' && path === '/api/home')
     return { flats: storage.flats(), designs: storage.designs(), items: storage.items() }
 
   if (method === 'POST' && path === '/api/items') return addNewItem(storage, NewItem.parse(await body(req)))
 
-  const [, id, action] = path.match(/^\/api\/designs\/([a-z0-9-]+)(\/restore|\/open)?$/) ?? []
-  if (id && action) {
+  const comment = path.match(/^\/api\/comments\/([a-z0-9-]+)$/)?.[1]
+  if (method === 'POST' && comment) {
+    const change = CommentChange.parse(await body(req))
+    return storage.comments(storage.changeComment(comment, (c) => changed(c, change)).design)
+  }
+
+  const [, id, action] = path.match(/^\/api\/designs\/([a-z0-9-]+)(\/restore|\/open|\/comments)?$/) ?? []
+  if (id && action === '/comments') {
+    if (method === 'GET') return storage.comments(id)
+    if (method === 'POST') {
+      storage.addComment(id, NewComment.parse(await body(req)))
+      return storage.comments(id)
+    }
+  } else if (id && action) {
     if (method === 'POST' && action === '/restore') return storage.restoreDesign(id)
     if (method === 'POST') {
       storage.setOnScreen(id)
@@ -55,11 +77,12 @@ async function route(storage: Storage, method: string, path: string, req: Incomi
   throw new NotFound(`Nothing at ${path}`)
 }
 
-/** Answers `/api` and `/models` requests. Returns false for anything else. */
+/** Answers `/api`, `/models` and `/comments` requests. Returns false for anything else. */
 export function handle(storage: Storage, req: IncomingMessage, res: ServerResponse): boolean {
   const path = (req.url ?? '/').split('?')[0]!
   const model = path.match(/^\/models\/([a-z0-9-]+\.(?:glb|webp))$/)?.[1]
-  if (!model && !path.startsWith('/api/')) return false
+  const picture = path.match(/^\/comments\/([a-z0-9-]+\.webp)$/)?.[1]
+  if (!model && !picture && !path.startsWith('/api/')) return false
 
   // The floor plan is private. Another website could reach this server by pointing its own name at this
   // computer, or could post to it from a page open in the same browser.
@@ -68,10 +91,10 @@ export function handle(storage: Storage, req: IncomingMessage, res: ServerRespon
     send(res, 403, { error: 'Requests from other sites are not allowed' })
     return true
   }
-  if (model) {
-    const file = join(storage.models, model)
+  if (model || picture) {
+    const file = model ? join(storage.models, model) : join(storage.pictures, picture!)
     if (existsSync(file)) sendFile(req, res, file)
-    else send(res, 404, { error: `No model called ${model}` })
+    else send(res, 404, { error: `Nothing at ${path}` })
     return true
   }
   route(storage, req.method ?? 'GET', path, req).then(
