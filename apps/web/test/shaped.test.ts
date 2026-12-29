@@ -53,7 +53,10 @@ describe('a bent wall', () => {
   })
 
   it('ends inside the walls it runs into', () => {
-    for (const [u, into] of [[0, 'bed-south'], [wallAxes(wall).length, 'south']] as const)
+    for (const [u, into] of [
+      [0, 'bed-south'],
+      [wallAxes(wall).length, 'south'],
+    ] as const)
       for (const v of [-45, 45]) expect(contains(strips(wallOf(flat, into))[0]!, onWall(wall, u, v)), into).toBe(true)
   })
 
@@ -64,7 +67,17 @@ describe('a bent wall', () => {
       f.walls.find((w) => w.id === 'bed-south')!.start = [5000, 3050]
       f.openings = f.openings.filter((o) => o.id !== 'bed-door')
       f.rooms = [
-        { ...f.rooms[0]!, polygon: [[0, 0], [5000, 0], [5000, 3100], [9000, 3100], [9000, 6000], [0, 6000]] },
+        {
+          ...f.rooms[0]!,
+          polygon: [
+            [0, 0],
+            [5000, 0],
+            [5000, 3100],
+            [9000, 3100],
+            [9000, 6000],
+            [0, 6000],
+          ],
+        },
         f.rooms[1]!,
       ]
     })
@@ -134,8 +147,23 @@ describe('bendable', () => {
     })
     expect(reason('kitchen-west', split)).toBe('One end runs on into another wall, or into a rounded corner')
     const ledge = changed((f) => {
-      roomOf(f, 'kitchen').polygon = [[6600, 3100], [9000, 3100], [9000, 5000], [6600, 5000]]
-      f.rooms.push({ id: 'ledge', name: 'Ledge', kind: 'ledge', polygon: [[6600, 5100], [9000, 5100], [9000, 6000], [6600, 6000]] })
+      roomOf(f, 'kitchen').polygon = [
+        [6600, 3100],
+        [9000, 3100],
+        [9000, 5000],
+        [6600, 5000],
+      ]
+      f.rooms.push({
+        id: 'ledge',
+        name: 'Ledge',
+        kind: 'ledge',
+        polygon: [
+          [6600, 5100],
+          [9000, 5100],
+          [9000, 6000],
+          [6600, 6000],
+        ],
+      })
     })
     expect(reason('kitchen-west', ledge)).toBe('It is not between two rooms')
   })
@@ -167,18 +195,27 @@ describe('a rounded corner', () => {
     const uneven = changed((f) => {
       Object.assign(wallOf(f, 'bed-south'), { start: [5100, 3055], end: [9000, 3055], thickness: 90 })
       const bedroom = f.rooms.find((r) => r.id === 'bedroom')!
-      bedroom.polygon = [[5100, 0], [9000, 0], [9000, 3010], [5100, 3010]]
+      bedroom.polygon = [
+        [5100, 0],
+        [9000, 0],
+        [9000, 3010],
+        [5100, 3010],
+      ]
     })
     const { flat, refused } = round(250, uneven)
     expect([...refused.values()]).toEqual([])
     expect(flat.walls.at(-1)!.thickness).toBe(100)
     const { polygon } = roomOf(flat, 'living')
-    for (const p of [[5000, 2850], [5250, 3100]] as Point[])
+    for (const p of [
+      [5000, 2850],
+      [5250, 3100],
+    ] as Point[])
       expect(Math.min(...polygon.map((q, i) => distanceToEdge(p, q, polygon[(i + 1) % polygon.length]!)))).toBeLessThan(0.01)
   })
 
   it('stays clear of the walls and doors of the room behind it', () => {
-    const at = (radius: number, change: (flat: Flat) => void) => round(radius, changed(change)).refused.get(cornerKey({ room: 'living', at: [5000, 3100] }))
+    const at = (radius: number, change: (flat: Flat) => void) =>
+      round(radius, changed(change)).refused.get(cornerKey({ room: 'living', at: [5000, 3100] }))
     const closet = (f: Flat) => f.walls.push({ id: 'closet', start: [5500, 2600], end: [6500, 2600], thickness: 100, structural: false })
     expect(at(1000, closet)).toBeUndefined()
     expect(at(1400, closet)).toBe('It would run into another wall')

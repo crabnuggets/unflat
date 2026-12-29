@@ -12,7 +12,17 @@ import {
 import { OrbitControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BufferAttribute, BufferGeometry, type DirectionalLight, type Material, type PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from 'three'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  type DirectionalLight,
+  type Material,
+  type PerspectiveCamera,
+  Plane,
+  Raycaster,
+  Vector2,
+  Vector3,
+} from 'three'
 import { finishOf } from '../model/finishes.ts'
 import { coveRadius, coveSurface } from '../model/cove.ts'
 import { bounds, metres } from '../model/geometry.ts'
@@ -78,11 +88,7 @@ export function Stage({ onReady }: { onReady: () => void }) {
   useEffect(() => useViewer.getState().setTimeOfDayMinutes(minutes), [minutes])
 
   return (
-    <Viewer
-      selectionManager="custom"
-      daylight={daylight}
-      onSceneReadyChange={(ready) => ready && onReady()}
-    >
+    <Viewer selectionManager="custom" daylight={daylight} onSceneReadyChange={(ready) => ready && onReady()}>
       {view === 'walk' ? <Walk flat={flat} design={design} /> : <Orbit flat={flat} view={view} />}
       <Reveals flat={flat} design={design} />
       <SceneEnvironment />
@@ -374,9 +380,7 @@ function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design:
     }
   }, [gl])
 
-  return placed ? (
-    <LiveWalkthroughController suspendOnUnlock pointerInteraction={false} onExit={() => setView('overview')} />
-  ) : null
+  return placed ? <LiveWalkthroughController suspendOnUnlock pointerInteraction={false} onExit={() => setView('overview')} /> : null
 }
 
 function Reveals({ flat, design }: { flat: Flat; design: Design }) {
@@ -395,13 +399,7 @@ function Reveals({ flat, design }: { flat: Flat; design: Design }) {
   }, [flat, design.rooms])
   useEffect(() => () => groups.forEach((g) => g.geometry.dispose()), [groups])
   return groups.map(({ finish, geometry, paint }) => (
-    <mesh
-      key={finish}
-      geometry={geometry}
-      material={paint}
-      receiveShadow
-      raycast={() => null}
-    />
+    <mesh key={finish} geometry={geometry} material={paint} receiveShadow raycast={() => null} />
   ))
 }
 
@@ -409,7 +407,9 @@ function Reveals({ flat, design }: { flat: Flat; design: Design }) {
 function Coves({ flat, design }: { flat: Flat; design: Design }) {
   return flat.rooms.map((room) => {
     const radius = coveRadius(flat, design, room)
-    return radius > 0 && <Cove key={room.id} flat={flat} room={room} radius={radius} finish={design.rooms[room.id]?.ceiling ?? 'wall-white'} />
+    return (
+      radius > 0 && <Cove key={room.id} flat={flat} room={room} radius={radius} finish={design.rooms[room.id]?.ceiling ?? 'wall-white'} />
+    )
   })
 }
 
@@ -552,4 +552,3 @@ function Picking() {
   }, [view, placing, camera, gl, controls, invalidate])
   return null
 }
-

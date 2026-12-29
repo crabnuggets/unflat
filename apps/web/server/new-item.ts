@@ -12,7 +12,10 @@ export const slug = (name: string) =>
 
 /** Adds a piece known only by its size, as a plain box. */
 export function addNewItem(storage: Storage, input: NewItem): Item {
-  const id = freeId(slug(input.name) || 'item', storage.items().map((item) => item.id))
+  const id = freeId(
+    slug(input.name) || 'item',
+    storage.items().map((item) => item.id),
+  )
   const item = Item.parse({ ...input, id, mount: 'floor', slots: { body: input.finish }, placeholder: true })
   storage.addItem(item, boxModel(item.size))
   return item

@@ -77,7 +77,10 @@ it('numbers comments, and keeps their pictures', async () => {
   const path = `/api/designs/${sampleDesign.id}/comments`
   await call('POST', path, comment)
   const { body } = await call('POST', path, { ...comment, text: 'Second' })
-  expect(body).toMatchObject([{ number: 1, text: 'Warmer', state: 'open', replies: [] }, { number: 2, text: 'Second' }])
+  expect(body).toMatchObject([
+    { number: 1, text: 'Warmer', state: 'open', replies: [] },
+    { number: 2, text: 'Second' },
+  ])
   expect(await call('GET', `/comments/${body[1].id}.webp`)).toMatchObject({ status: 200, body: 'RIFF\0\0\0\0WEBP' })
   expect((await call('POST', path, { ...comment, text: ' ' })).status).toBe(400)
   expect((await call('POST', path, { ...comment, picture: 'data:image/webp;base64,PHN2Zz4=' })).status).toBe(400)

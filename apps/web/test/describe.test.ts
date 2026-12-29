@@ -7,7 +7,11 @@ const straight = { ...curveDesign, coves: {}, bends: {}, corners: [] }
 
 it('says what can curve, what does, and what a cove covers', () => {
   const { rooms, walls, corners } = describeDesign(curveDesign, curveFlat, items)
-  expect(walls.find((w) => w.id === 'kitchen-west')).toMatchObject({ rooms: ['kitchen', 'living'], most: 725, bend: { into: 'living', by: 400 } })
+  expect(walls.find((w) => w.id === 'kitchen-west')).toMatchObject({
+    rooms: ['kitchen', 'living'],
+    most: 725,
+    bend: { into: 'living', by: 400 },
+  })
   expect(walls.find((w) => w.id === 'north')).toMatchObject({ staysStraight: 'It is structural', from: [-200, -100] })
   expect(corners).toEqual([{ room: 'living', at: [5000, 3100], behind: 'bedroom', least: 110, radius: 250 }])
   expect(rooms.find((r) => r.id === 'living')).toMatchObject({ cove: 300, coveProblems: [expect.stringMatching(/^Covers the top 100 mm/)] })

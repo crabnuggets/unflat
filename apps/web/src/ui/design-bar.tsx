@@ -1,16 +1,6 @@
 import { ChevronDown, Copy, Redo2, SquareSplitHorizontal, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import {
-  deleteDesign,
-  duplicateDesign,
-  flush,
-  openDesign,
-  redo,
-  reload,
-  renameDesign,
-  undo,
-  useStore,
-} from '../state/store.ts'
+import { deleteDesign, duplicateDesign, flush, openDesign, redo, reload, renameDesign, undo, useStore } from '../state/store.ts'
 import { startComparing } from './compare.tsx'
 import { NameField } from './name-field.tsx'
 

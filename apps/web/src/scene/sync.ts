@@ -8,8 +8,7 @@ let applied: { flat: string; nodes: Record<string, AnyNode> } | null = null
 
 function changed(before: AnyNode, after: AnyNode) {
   const fields = Object.entries(after).filter(
-    ([key, value]) =>
-      key !== 'children' && JSON.stringify(value) !== JSON.stringify((before as Record<string, unknown>)[key]),
+    ([key, value]) => key !== 'children' && JSON.stringify(value) !== JSON.stringify((before as Record<string, unknown>)[key]),
   )
   return fields.length > 0 ? (Object.fromEntries(fields) as Partial<AnyNode>) : null
 }

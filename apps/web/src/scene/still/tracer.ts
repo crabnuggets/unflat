@@ -66,10 +66,22 @@ const PATCH_BYTES = 1048576 * 20
 /** The programs for the graphics card. Building them without waiting for them would hold up Pascal's drawing for seconds. */
 async function programs(device: GPUDevice, format: GPUTextureFormat) {
   const layout = device.createBindGroupLayout({
-    entries: (['uniform', 'read-only-storage', 'read-only-storage', 'read-only-storage', 'storage'] as const).map((type, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } })),
+    entries: (['uniform', 'read-only-storage', 'read-only-storage', 'read-only-storage', 'storage'] as const).map((type, binding) => ({
+      binding,
+      visibility: GPUShaderStage.COMPUTE,
+      buffer: { type },
+    })),
   })
-  const [trace, clean, show] = [traceCode, cleanCode, showCode].map((code) => device.createShaderModule({ code })) as [GPUShaderModule, GPUShaderModule, GPUShaderModule]
-  const pass = (entryPoint: string) => device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: clean, entryPoint } })
+  const [trace, clean, show] = [traceCode, cleanCode, showCode].map((code) => device.createShaderModule({ code })) as [
+    GPUShaderModule,
+    GPUShaderModule,
+    GPUShaderModule,
+  ]
+  const pass = (entryPoint: string) =>
+    device.createComputePipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+      compute: { module: clean, entryPoint },
+    })
   const [tracing, display, begin, measure, blur] = await Promise.all([
     device.createComputePipelineAsync({ layout: 'auto', compute: { module: trace, entryPoint: 'main' } }),
     device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: show }, fragment: { module: show, targets: [{ format }] } }),
@@ -130,7 +142,11 @@ export class Tracer {
     if (!adapter) return null
     const big = Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 30)
     const device = await adapter.requestDevice({
-      requiredLimits: { maxStorageBufferBindingSize: big, maxBufferSize: Math.min(adapter.limits.maxBufferSize, big), maxStorageBuffersPerShaderStage: Math.min(adapter.limits.maxStorageBuffersPerShaderStage, 10) },
+      requiredLimits: {
+        maxStorageBufferBindingSize: big,
+        maxBufferSize: Math.min(adapter.limits.maxBufferSize, big),
+        maxStorageBuffersPerShaderStage: Math.min(adapter.limits.maxStorageBuffersPerShaderStage, 10),
+      },
     })
     const format = navigator.gpu.getPreferredCanvasFormat()
     const ready = await programs(device, format).catch((problem: Error) => {
@@ -156,14 +172,25 @@ export class Tracer {
   private readonly canvas: HTMLCanvasElement
   readonly device: GPUDevice
 
-  private constructor(canvas: HTMLCanvasElement, device: GPUDevice, format: GPUTextureFormat, { tracing, display, cleaning }: Awaited<ReturnType<typeof programs>>) {
+  private constructor(
+    canvas: HTMLCanvasElement,
+    device: GPUDevice,
+    format: GPUTextureFormat,
+    { tracing, display, cleaning }: Awaited<ReturnType<typeof programs>>,
+  ) {
     this.canvas = canvas
     this.device = device
     this.context = canvas.getContext('webgpu')!
     this.context.configure({ device, format, alphaMode: 'opaque' })
     this.uniforms = device.createBuffer({ size: SCENE_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     this.showing = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
-    this.wrap = device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })
+    this.wrap = device.createSampler({
+      addressModeU: 'repeat',
+      addressModeV: 'repeat',
+      magFilter: 'linear',
+      minFilter: 'linear',
+      mipmapFilter: 'linear',
+    })
     this.tracing = tracing
     this.display = display
     this.patches = device.createBuffer({ size: PATCH_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
@@ -174,7 +201,10 @@ export class Tracer {
   }
 
   private buffer(data: ArrayBuffer | ArrayBufferView<ArrayBuffer>, least = 64) {
-    const buffer = this.device.createBuffer({ size: Math.max(least, (data.byteLength + 15) & ~15), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
+    const buffer = this.device.createBuffer({
+      size: Math.max(least, (data.byteLength + 15) & ~15),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    })
     this.device.queue.writeBuffer(buffer, 0, data as ArrayBuffer)
     return buffer
   }
@@ -231,14 +261,28 @@ export class Tracer {
         @vertex fn v(@builtin(vertex_index) i: u32) -> O { let q = vec2f(f32(i & 1u) * 2.0, f32(i >> 1u) * 2.0); return O(vec4f(q.x * 2.0 - 1.0, 1.0 - q.y * 2.0, 0.0, 1.0), q); }
         @fragment fn f(o: O) -> @location(0) vec4f { return textureSample(t, s, o.uv); }`,
     })
-    const pipeline = this.device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: texture.format }] } })
+    const pipeline = this.device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module },
+      fragment: { module, targets: [{ format: texture.format }] },
+    })
     const encoder = this.device.createCommandEncoder()
     for (let layer = 0; layer < layers; layer++)
       for (let level = 1; level < texture.mipLevelCount; level++) {
-        const view = (baseMipLevel: number) => texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel, mipLevelCount: 1 })
+        const view = (baseMipLevel: number) =>
+          texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel, mipLevelCount: 1 })
         const pass = encoder.beginRenderPass({ colorAttachments: [{ view: view(level), loadOp: 'clear', storeOp: 'store' }] })
         pass.setPipeline(pipeline)
-        pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: view(level - 1) }, { binding: 1, resource: this.wrap }] }))
+        pass.setBindGroup(
+          0,
+          this.device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(0),
+            entries: [
+              { binding: 0, resource: view(level - 1) },
+              { binding: 1, resource: this.wrap },
+            ],
+          }),
+        )
         pass.draw(3)
         pass.end()
       }
@@ -269,7 +313,12 @@ export class Tracer {
       surface.set(shape.surface, at.faces * 9)
     }
 
-    const looks = new Float32Array(Math.max(1, pieces.reduce((n, p) => n + p.looks.length, 0)) * 12)
+    const looks = new Float32Array(
+      Math.max(
+        1,
+        pieces.reduce((n, p) => n + p.looks.length, 0),
+      ) * 12,
+    )
     const lookWords = new Uint32Array(looks.buffer)
     const lookInts = new Int32Array(looks.buffer)
     const table = new Float32Array(pieces.length * 16)
@@ -381,9 +430,12 @@ export class Tracer {
       this.guide = this.device.createBuffer({ size: width * height * 32, usage: GPUBufferUsage.STORAGE })
       for (const b of this.clean) b.destroy()
       const [light, guide] = [this.light, this.guide]
-      const [one, two] = [0, 1].map(() => this.device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC })) as [GPUBuffer, GPUBuffer]
+      const [one, two] = [0, 1].map(() =>
+        this.device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }),
+      ) as [GPUBuffer, GPUBuffer]
       this.clean = [one, two]
-      const group = (layout: GPUBindGroupLayout, ...buffers: GPUBuffer[]) => this.device.createBindGroup({ layout, entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) })
+      const group = (layout: GPUBindGroupLayout, ...buffers: GPUBuffer[]) =>
+        this.device.createBindGroup({ layout, entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) })
       this.target = {
         trace: group(this.tracing.getBindGroupLayout(1), light, guide, this.patches),
         clean: this.cleaning.steps.map((step, i) => group(this.cleaning.layout, step, light, guide, i % 2 ? one : two, i % 2 ? two : one)),
@@ -473,7 +525,9 @@ export class Tracer {
       pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8))
       pass.end()
     })
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] })
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }],
+    })
     pass.setPipeline(this.display)
     pass.setBindGroup(0, this.target.show)
     pass.draw(3)

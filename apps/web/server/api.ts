@@ -38,8 +38,7 @@ function changed(comment: Comment, change: CommentChange): Comment {
 }
 
 async function route(storage: Storage, method: string, path: string, req: IncomingMessage) {
-  if (method === 'GET' && path === '/api/home')
-    return { flats: storage.flats(), designs: storage.designs(), items: storage.items() }
+  if (method === 'GET' && path === '/api/home') return { flats: storage.flats(), designs: storage.designs(), items: storage.items() }
 
   if (method === 'POST' && path === '/api/items') return addNewItem(storage, NewItem.parse(await body(req)))
 

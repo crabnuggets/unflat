@@ -1,4 +1,11 @@
-import { AnyNode, buildWallFinishLayout, getWallCurveFrameAt, getWallFaceAtLocalPoint, resolveWallFinish, type WallNode } from '@pascal-app/core'
+import {
+  AnyNode,
+  buildWallFinishLayout,
+  getWallCurveFrameAt,
+  getWallFaceAtLocalPoint,
+  resolveWallFinish,
+  type WallNode,
+} from '@pascal-app/core'
 import { Box3, Mesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
@@ -31,7 +38,11 @@ describe('buildScene', () => {
   })
 
   it('has a material for every finish in a colour of its own', () => {
-    const table = { ...spot('table', 'dining-oak-rect', [2700, 4100]), candidates: ['dining-oak-rect', 'dining-oak-round'], finishes: { 'dining-oak-rect': { body: 'oak-light#7a4e33' }, 'dining-oak-round': { top: 'oak-light#111111' } } }
+    const table = {
+      ...spot('table', 'dining-oak-rect', [2700, 4100]),
+      candidates: ['dining-oak-rect', 'dining-oak-round'],
+      finishes: { 'dining-oak-rect': { body: 'oak-light#7a4e33' }, 'dining-oak-round': { top: 'oak-light#111111' } },
+    }
     const design = { ...designOf(table), doors: 'lacquer-white#222222' }
     design.rooms = { ...design.rooms, living: { floor: 'floor-oak#333333', walls: 'wall-cream#444444', ceiling: 'wall-white#555555' } }
     const own = new Map(recoloured(design).map((m) => [m.id, m]))
@@ -81,7 +92,10 @@ describe('a flat with curves', () => {
   })
 
   it('bends the wall the way the model does', () => {
-    const [node, own] = [wall(nodesOf(curveDesign), 'kitchen-west'), shaped(curveFlat, curveDesign).walls.find((w) => w.id === 'kitchen-west')!]
+    const [node, own] = [
+      wall(nodesOf(curveDesign), 'kitchen-west'),
+      shaped(curveFlat, curveDesign).walls.find((w) => w.id === 'kitchen-west')!,
+    ]
     for (const t of [0, 0.25, 0.5, 0.75, 1]) {
       const { point } = getWallCurveFrameAt(node, t)
       const [x, y] = onWall(own, t * wallAxes(own).length, 0)
@@ -116,7 +130,9 @@ it('runs the skirting round bends and rounded corners', () => {
   const { polygon } = flat.rooms.find((r) => r.id === 'living')!
   // The front face of each board, as its ends on the plan in mm.
   const boards = trims(flat, curveDesign)
-    .filter((r) => r.finish === 'lacquer-white' && r.normal[1] === 0 && r.corners[0][1] === 0 && r.corners[2][1] > 0.07 && r.corners[2][1] < 0.08)
+    .filter(
+      (r) => r.finish === 'lacquer-white' && r.normal[1] === 0 && r.corners[0][1] === 0 && r.corners[2][1] > 0.07 && r.corners[2][1] < 0.08,
+    )
     .map((r) => [r.corners[0], r.corners[1]].map(([x, , y]) => [x * 1000, y * 1000] as const))
   const reach = (x: number, y: number) => Math.min(...boards.flat().map((p) => Math.hypot(p[0] - x, p[1] - y)))
   const curved = polygon.filter(([x, y]) => y > 2850 && y < 5999 && x > 5000)

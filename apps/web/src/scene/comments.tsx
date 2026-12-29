@@ -46,7 +46,10 @@ async function ringed(picture: string, at: Vector3) {
   canvas.height = image.height * scale
   const context = canvas.getContext('2d')!
   context.drawImage(image, 0, 0, canvas.width, canvas.height)
-  for (const [width, color] of [[9, '#fff'], [5, '#d3281c']] as const) {
+  for (const [width, color] of [
+    [9, '#fff'],
+    [5, '#d3281c'],
+  ] as const) {
     context.beginPath()
     context.arc(((at.x + 1) / 2) * canvas.width, ((1 - at.y) / 2) * canvas.height, 20, 0, 2 * Math.PI)
     context.lineWidth = width

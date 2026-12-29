@@ -12,7 +12,12 @@ const BODY = 560
 
 const around = ([x, y]: Point): Point[] => {
   const h = BODY / 2
-  return [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]]
+  return [
+    [x - h, y - h],
+    [x + h, y - h],
+    [x + h, y + h],
+    [x - h, y + h],
+  ]
 }
 
 /** Everything that stands in the way of a person: walls, and pieces too tall to step over and too low to pass under. */

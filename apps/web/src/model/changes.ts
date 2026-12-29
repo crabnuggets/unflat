@@ -46,7 +46,10 @@ export function removeSpot(design: Design, id: string): Design {
 
 export function newSpot(design: Design, item: Item, position: Point, kind = item.fits[0]!): Spot {
   return {
-    id: freeId(kind, design.spots.map((s) => s.id)),
+    id: freeId(
+      kind,
+      design.spots.map((s) => s.id),
+    ),
     name: item.name,
     kind,
     position,
@@ -119,8 +122,12 @@ export const Change = z.discriminatedUnion('do', [
     .describe("Change a spot's name, visibility, height or what it stands on."),
   z.strictObject({ do: z.literal('offer'), spot: Id, item: Id }).describe('Add a candidate without choosing it.'),
   z.strictObject({ do: z.literal('withdraw'), spot: Id, item: Id }).describe('Take a candidate away.'),
-  z.strictObject({ do: z.literal('choose'), spot: Id, item: Id }).describe('Show this item in the spot. It becomes a candidate if it is not one.'),
-  z.strictObject({ do: z.literal('paint'), spot: Id, part: z.string(), finish: z.string() }).describe('Change the finish of one part of the chosen item.'),
+  z
+    .strictObject({ do: z.literal('choose'), spot: Id, item: Id })
+    .describe('Show this item in the spot. It becomes a candidate if it is not one.'),
+  z
+    .strictObject({ do: z.literal('paint'), spot: Id, part: z.string(), finish: z.string() })
+    .describe('Change the finish of one part of the chosen item.'),
   z
     .strictObject({
       do: z.literal('room'),
@@ -128,12 +135,18 @@ export const Change = z.discriminatedUnion('do', [
       floor: z.string().optional(),
       walls: z.string().optional(),
       ceiling: z.string().optional(),
-      cove: z.number().min(0).optional().describe('The radius of the curve between the walls and the ceiling, in the finish of the ceiling. 0 for none.'),
+      cove: z
+        .number()
+        .min(0)
+        .optional()
+        .describe('The radius of the curve between the walls and the ceiling, in the finish of the ceiling. 0 for none.'),
     })
     .describe("Change a room's finishes or its cove."),
   z
     .strictObject({ do: z.literal('bend'), wall: Id, into: Id, by: z.number().min(0) })
-    .describe('Bend a wall into an arc whose middle is `by` mm into the room `into`, which is on one side of it. 0 makes it straight again. Pieces that hang on it move with it.'),
+    .describe(
+      'Bend a wall into an arc whose middle is `by` mm into the room `into`, which is on one side of it. 0 makes it straight again. Pieces that hang on it move with it.',
+    ),
   z
     .strictObject({ do: z.literal('corner'), room: Id, at: Position, radius: z.number().min(0) })
     .describe('Round an outside corner of a room. 0 makes it square again.'),
@@ -145,7 +158,9 @@ export type Change = z.infer<typeof Change>
 
 function allowed(finish: string, choices: Finish[], where: string) {
   if (!among(choices, finish))
-    throw new Error(`${finish} is not a finish for ${where}. Use one of these, or one in another colour, such as ${choices[0]!.id}#7a4e33: ${choices.map((f) => f.id).join(', ')}`)
+    throw new Error(
+      `${finish} is not a finish for ${where}. Use one of these, or one in another colour, such as ${choices[0]!.id}#7a4e33: ${choices.map((f) => f.id).join(', ')}`,
+    )
 }
 
 /** Applies every change in order, or throws and applies none. */

@@ -87,12 +87,9 @@ export class Storage {
     // `designs` reads every row, so one that is not valid would keep the app from opening.
     const data = JSON.stringify(Design.parse(design))
     if (base === 0) {
-      if (this.hasDesign(design.id))
-        throw new Conflict(`There is already a design called ${design.id}`)
+      if (this.hasDesign(design.id)) throw new Conflict(`There is already a design called ${design.id}`)
       this.db
-        .prepare(
-          'INSERT INTO designs (id, owner, flat, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
-        )
+        .prepare('INSERT INTO designs (id, owner, flat, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)')
         .run(design.id, design.owner, design.flat, data, now, now)
       return 1
     }

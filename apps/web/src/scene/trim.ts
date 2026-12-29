@@ -13,7 +13,10 @@ const SKIRTING = { height: 80, depth: 15, round: 3 }
  * They are not in a flat's data and take no room on the plan. Without them walls look like cut card.
  */
 export function trims(flat: Flat, design: Design): Reveal[] {
-  return [...flat.rooms.flatMap((room) => (tiled(design, room.id) || room.kind === 'ledge' ? [] : skirting(flat, room.polygon))), ...flat.openings.flatMap((o) => (o.kind === 'window' ? sashes(flat, o) : []))]
+  return [
+    ...flat.rooms.flatMap((room) => (tiled(design, room.id) || room.kind === 'ledge' ? [] : skirting(flat, room.polygon))),
+    ...flat.openings.flatMap((o) => (o.kind === 'window' ? sashes(flat, o) : [])),
+  ]
 }
 
 const tiled = (design: Design, room: string) => design.rooms[room]?.walls.startsWith('wall-tile') ?? false
@@ -21,7 +24,8 @@ const tiled = (design: Design, room: string) => design.rooms[room]?.walls.starts
 function skirting(flat: Flat, outline: Point[]): Reveal[] {
   const { height, depth, round } = SKIRTING
   const found: Reveal[] = []
-  const clockwise = outline.reduce((sum, [x, y], i) => sum + x * outline[(i + 1) % outline.length]![1] - outline[(i + 1) % outline.length]![0] * y, 0) > 0
+  const clockwise =
+    outline.reduce((sum, [x, y], i) => sum + x * outline[(i + 1) % outline.length]![1] - outline[(i + 1) % outline.length]![0] * y, 0) > 0
   const edges = outline.map((a, i) => {
     const b = outline[(i + 1) % outline.length]!
     const length = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -44,7 +48,12 @@ function skirting(flat: Flat, outline: Point[]): Reveal[] {
       return [metres(x), metres(y), metres(z)]
     }
     for (const [u0, u1] of bent ? [[0, length] as const] : backed(flat, a, along, inward, length)) {
-      const profile: [number, number][] = [[depth, 0], [depth, height - round], [depth - round, height], [0, height]]
+      const profile: [number, number][] = [
+        [depth, 0],
+        [depth, height - round],
+        [depth - round, height],
+        [0, height],
+      ]
       for (let k = 0; k < 3; k++) {
         const [[v0, y0], [v1, y1]] = [profile[k]!, profile[k + 1]!]
         const [out, up] = [y1 - y0, v0 - v1]
@@ -55,8 +64,15 @@ function skirting(flat: Flat, outline: Point[]): Reveal[] {
           normal: [(inward[0] * out) / size, up / size, (inward[1] * out) / size],
         })
       }
-      for (const [u, way] of [[u0, -1], [u1, 1]] as const)
-        found.push({ finish: 'lacquer-white', corners: [at(u, 0, 0), at(u, depth, 0), at(u, depth, height), at(u, 0, height)], normal: [along[0] * way, 0, along[1] * way] })
+      for (const [u, way] of [
+        [u0, -1],
+        [u1, 1],
+      ] as const)
+        found.push({
+          finish: 'lacquer-white',
+          corners: [at(u, 0, 0), at(u, depth, 0), at(u, depth, height), at(u, 0, height)],
+          normal: [along[0] * way, 0, along[1] * way],
+        })
     }
   })
   return found
@@ -85,9 +101,14 @@ function backed(flat: Flat, a: Point, along: Point, inward: Point, length: numbe
     const run: Range = [Math.max(0, Math.min(from, to)), Math.min(length, Math.max(from, to))]
     if (run[1] - run[0] < 20) continue
     runs.push(run)
-    for (const o of flat.openings) if (o.wall === wall.id && o.sill < SKIRTING.height) gaps.push(range(u(onWall(wall, o.at - o.width / 2, 0)), u(onWall(wall, o.at + o.width / 2, 0))))
+    for (const o of flat.openings)
+      if (o.wall === wall.id && o.sill < SKIRTING.height)
+        gaps.push(range(u(onWall(wall, o.at - o.width / 2, 0)), u(onWall(wall, o.at + o.width / 2, 0))))
   }
-  for (const [g0, g1] of gaps) runs = runs.flatMap(([r0, r1]): Range[] => (g1 <= r0 || g0 >= r1 ? [[r0, r1]] : [[r0, g0] as const, [g1, r1] as const].filter(([p, q]) => q - p > 20)))
+  for (const [g0, g1] of gaps)
+    runs = runs.flatMap(([r0, r1]): Range[] =>
+      g1 <= r0 || g0 >= r1 ? [[r0, r1]] : [[r0, g0] as const, [g1, r1] as const].filter(([p, q]) => q - p > 20),
+    )
   return runs
 }
 
@@ -125,10 +146,16 @@ function sashes(flat: Flat, o: Opening): Reveal[] {
     found.push(
       ...block('metal-brushed', [stile - 12, stile + 12], [middle - 32, middle + 32], [depth + 5, depth + 13]),
       ...block('metal-brushed', [stile - 7, stile + 7], [middle - 7, middle + 7], [depth + 13, depth + 34]),
-      ...block('metal-brushed', way > 0 ? [stile - 7, stile + 9] : [stile - 9, stile + 7], [middle - 105, middle + 9], [depth + 30, depth + 40]),
+      ...block(
+        'metal-brushed',
+        way > 0 ? [stile - 7, stile + 9] : [stile - 9, stile + 7],
+        [middle - 105, middle + 9],
+        [depth + 30, depth + 40],
+      ),
     )
   }
-  if (o.sill > 0) found.push(...block('lacquer-white', [o.at - o.width / 2 + 2, o.at + o.width / 2 - 2], [o.sill + 2, o.sill + 20], [depth, half + 16]))
+  if (o.sill > 0)
+    found.push(...block('lacquer-white', [o.at - o.width / 2 + 2, o.at + o.width / 2 - 2], [o.sill + 2, o.sill + 20], [depth, half + 16]))
   return found
 }
 
@@ -150,7 +177,10 @@ function blocks(wall: Wall, side: number) {
     }
     const edge = (i: number, j: number, k: number, l: number, way: Vec): Reveal[] => [
       face([at(i, j, 0), front(i, j, 0, cut), front(k, l, 0, cut), at(k, l, 0)], way),
-      face([front(i, j, 0, cut), front(i, j, cut, 0), front(k, l, cut, 0), front(k, l, 0, cut)], way.map((c, n) => (c + out[n]!) * Math.SQRT1_2) as Vec),
+      face(
+        [front(i, j, 0, cut), front(i, j, cut, 0), front(k, l, cut, 0), front(k, l, 0, cut)],
+        way.map((c, n) => (c + out[n]!) * Math.SQRT1_2) as Vec,
+      ),
     ]
     return [
       face([front(0, 0, cut, 0), front(1, 0, cut, 0), front(1, 1, cut, 0), front(0, 1, cut, 0)], out),

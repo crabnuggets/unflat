@@ -36,7 +36,10 @@ export function reveals(flat: Flat, design: Design): Reveal[] {
       return [along[0] * way, 0, along[1] * way]
     }
 
-    for (const [u, way] of [[-LIFT, -1], [length + LIFT, 1]] as const) {
+    for (const [u, way] of [
+      [-LIFT, -1],
+      [length + LIFT, 1],
+    ] as const) {
       if (way < 0 ? wall.mitre?.start : wall.mitre?.end) continue
       const face = [-half * 0.9, 0, half * 0.9].map((v) => onWall(wall, u + way * 5, v))
       if (face.every((p) => insideAnother(flat, wall, p))) continue
@@ -98,8 +101,7 @@ export function triangles(list: Reveal[]) {
     const [a, b, c] = corners
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const
     const f = [c[0] - b[0], c[1] - b[1], c[2] - b[2]] as const
-    const facing =
-      (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2]
+    const facing = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2]
     const order = facing > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]
     for (const i of order) {
       const p = corners[i]!

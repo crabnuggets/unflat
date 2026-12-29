@@ -47,7 +47,14 @@ function lookOf(material: Material, piece: Placed): Look {
     through: finish?.texture !== 'paper' || slot === 'bulb' ? 0 : slot === 'ribs' ? 0.13 : 0.32,
     // The yarn wound over a rug's edge is modelled as it is.
     deep: slot === 'border' ? 0 : (finish?.deep ?? 0),
-    kind: m.transparent && m.opacity < 0.6 ? 'glass' : slot === 'bulb' ? 'bulb' : finish?.texture === 'oak' || finish?.texture === 'planks' ? 'wood' : 'plain',
+    kind:
+      m.transparent && m.opacity < 0.6
+        ? 'glass'
+        : slot === 'bulb'
+          ? 'bulb'
+          : finish?.texture === 'oak' || finish?.texture === 'planks'
+            ? 'wood'
+            : 'plain',
   }
 }
 

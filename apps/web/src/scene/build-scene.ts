@@ -31,7 +31,10 @@ const shines = (part: string, finish: string) => part === 'bulb' || part === 'di
 /** A finish twice: plain, and for a part that shines. Pascal shares one material between equal ones, so they must differ a little. */
 export const plainAndLit = (f: Finish) => [material(f), material({ ...f, id: `${f.id}-lit`, roughness: f.roughness - 0.001 })]
 
-export const sceneMaterials = Object.fromEntries(FINISHES.flatMap(plainAndLit).map((m) => [m.id, m])) as Record<SceneMaterialId, SceneMaterial>
+export const sceneMaterials = Object.fromEntries(FINISHES.flatMap(plainAndLit).map((m) => [m.id, m])) as Record<
+  SceneMaterialId,
+  SceneMaterial
+>
 
 /** The finishes that a design has in a colour of its own. */
 export function recolouredFinishes(design: Design): Finish[] {
@@ -252,7 +255,9 @@ function itemNode(flat: Flat, design: Design, spot: Spot, item: Item, items: Ite
     rotation: [0, (-spot.rotation * Math.PI) / 180, 0],
     scale: [1, 1, 1],
     children: [],
-    slots: Object.fromEntries(Object.entries(finishes).map(([part, id]) => [part, item.light && shines(part, id) ? litRef(id) : materialRef(id)])),
+    slots: Object.fromEntries(
+      Object.entries(finishes).map(([part, id]) => [part, item.light && shines(part, id) ? litRef(id) : materialRef(id)]),
+    ),
     asset: {
       id: item.id,
       category: item.category,
@@ -311,8 +316,7 @@ export function buildScene(flat: Flat, design: Design, items: Items) {
     )
   }
   for (const wall of flat.walls)
-    for (const o of flat.openings)
-      if (o.wall === wall.id && o.sill === 0) nodes.push(...doorway(flat, design, wall, o))
+    for (const o of flat.openings) if (o.wall === wall.id && o.sill === 0) nodes.push(...doorway(flat, design, wall, o))
   for (const spot of design.spots) {
     const item = itemOf(spot, items)
     if (item) nodes.push(itemNode(flat, design, spot, item, items))

@@ -60,6 +60,7 @@ export const curveFlat = Flat.parse({
     { id: 'bed-door', wall: 'bed-west', kind: 'door', at: 1200, width: 850, height: 2100, sill: 0, hinge: 'start', swing: 'a' },
     { id: 'kitchen-door', wall: 'bed-south', kind: 'door', at: 2900, width: 850, height: 2100, sill: 0, hinge: 'start', swing: 'b' },
   ],
+  // oxfmt-ignore
   rooms: [
     { id: 'living', name: 'Living', kind: 'living', polygon: [[0, 0], [5000, 0], [5000, 3100], [6500, 3100], [6500, 6000], [0, 6000]] },
     { id: 'bedroom', name: 'Bedroom', kind: 'bedroom', polygon: [[5100, 0], [9000, 0], [9000, 3000], [5100, 3000]] },

@@ -17,8 +17,8 @@ export function WalkHud() {
   if (!looking)
     return (
       <p className="walk-start">
-        Click the view to look around. Walk with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, open doors with{' '}
-        <kbd>E</kbd>, comment on what you look at with <kbd>C</kbd>, and press <kbd>Esc</kbd> to get the pointer back.
+        Click the view to look around. Walk with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, open doors with <kbd>E</kbd>, comment
+        on what you look at with <kbd>C</kbd>, and press <kbd>Esc</kbd> to get the pointer back.
       </p>
     )
   return (

@@ -7,8 +7,7 @@ const VIEWS: { id: View; name: string; icon: typeof Box }[] = [
   { id: 'walk', name: 'Walk', icon: Footprints },
 ]
 
-const clock = (minutes: number) =>
-  new Date(2000, 0, 1, 0, minutes).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' })
+const clock = (minutes: number) => new Date(2000, 0, 1, 0, minutes).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' })
 
 export function ViewBar() {
   const view = useStore((s) => s.view)
@@ -53,7 +52,13 @@ export function ViewBar() {
           <output>{clock(minutes)}</output>
         </label>
       )}
-      <button type="button" className="add-comment" title="Add a comment (C)" aria-pressed={typeof commenting === 'string'} onClick={placeComment}>
+      <button
+        type="button"
+        className="add-comment"
+        title="Add a comment (C)"
+        aria-pressed={typeof commenting === 'string'}
+        onClick={placeComment}
+      >
         <MessageSquarePlus size={17} aria-hidden="true" /> <span>Comment</span>
       </button>
     </div>

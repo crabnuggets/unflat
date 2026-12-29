@@ -1,5 +1,17 @@
 import { BATCHED_LAYER, SCENE_LAYER } from '@pascal-app/viewer'
-import { type BufferAttribute, type BufferGeometry, type InstancedMesh, type InterleavedBufferAttribute, type Material, type Matrix4, Matrix4 as Mat4, type Mesh, type Object3D, type Scene, Vector3 } from 'three'
+import {
+  type BufferAttribute,
+  type BufferGeometry,
+  type InstancedMesh,
+  type InterleavedBufferAttribute,
+  type Material,
+  type Matrix4,
+  Matrix4 as Mat4,
+  type Mesh,
+  type Object3D,
+  type Scene,
+  Vector3,
+} from 'three'
 import type { RawMesh, Shape } from './shape.ts'
 
 /** A mesh that can be seen, where it stands. */
@@ -36,13 +48,17 @@ function build(mesh: RawMesh) {
     }
   }
   const id = ++last
-  worker.postMessage({ id, mesh }, [mesh.position.buffer, mesh.normal.buffer, mesh.uv?.buffer, mesh.index?.buffer].filter((b) => b !== undefined))
+  worker.postMessage(
+    { id, mesh },
+    [mesh.position.buffer, mesh.normal.buffer, mesh.uv?.buffer, mesh.index?.buffer].filter((b) => b !== undefined),
+  )
   return new Promise<Shape>((done, failed) => waiting.set(id, { done, failed }))
 }
 
 /** A copy of an attribute as plain floats, however the model stored it. */
 function floats(from: BufferAttribute | InterleavedBufferAttribute, size: 2 | 3) {
-  if (from.array instanceof Float32Array && !('isInterleavedBufferAttribute' in from) && from.itemSize === size) return from.array.slice(0, from.count * size)
+  if (from.array instanceof Float32Array && !('isInterleavedBufferAttribute' in from) && from.itemSize === size)
+    return from.array.slice(0, from.count * size)
   const out = new Float32Array(from.count * size)
   for (let i = 0; i < from.count; i++) for (let k = 0; k < size; k++) out[i * size + k] = from.getComponent(i, k)
   return out
@@ -83,7 +99,13 @@ export function visible(scene: Scene): Seen[] {
   scene.traverse((object) => {
     const mesh = object as Mesh & { isBatchedMesh?: boolean }
     // Pascal draws small meshes in batches and moves the originals to their own layer. The originals are easier to read.
-    if (!mesh.isMesh || mesh.isBatchedMesh || mesh.userData.backdrop || !(mesh.layers.isEnabled(SCENE_LAYER) || mesh.layers.isEnabled(BATCHED_LAYER))) return
+    if (
+      !mesh.isMesh ||
+      mesh.isBatchedMesh ||
+      mesh.userData.backdrop ||
+      !(mesh.layers.isEnabled(SCENE_LAYER) || mesh.layers.isEnabled(BATCHED_LAYER))
+    )
+      return
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     if (!materials.some((m) => m.visible && m.colorWrite) || !shown(mesh)) return
     const { index, attributes } = mesh.geometry
@@ -161,7 +183,9 @@ export function boxOf({ shape, matrix }: Placed): Box {
   const [low, high] = [new Vector3(Infinity, Infinity, Infinity), new Vector3(-Infinity, -Infinity, -Infinity)]
   const p = new Vector3()
   for (let i = 0; i < 8; i++) {
-    p.set((i & 1 ? shape.high : shape.low)[0], (i & 2 ? shape.high : shape.low)[1], (i & 4 ? shape.high : shape.low)[2]).applyMatrix4(matrix)
+    p.set((i & 1 ? shape.high : shape.low)[0], (i & 2 ? shape.high : shape.low)[1], (i & 4 ? shape.high : shape.low)[2]).applyMatrix4(
+      matrix,
+    )
     low.min(p)
     high.max(p)
   }

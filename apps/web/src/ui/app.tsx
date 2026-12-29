@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react'
 import { layer } from '../scene/annotations.tsx'
 import { Stage } from '../scene/stage.tsx'
-import { duplicateSpot, moveSpot, placeComment, redo, refresh, refreshComments, removeSpot, rotateSpot, select, undo, useStore } from '../state/store.ts'
+import {
+  duplicateSpot,
+  moveSpot,
+  placeComment,
+  redo,
+  refresh,
+  refreshComments,
+  removeSpot,
+  rotateSpot,
+  select,
+  undo,
+  useStore,
+} from '../state/store.ts'
 import { Catalogue } from './catalogue.tsx'
 import { CommentList } from './comment-list.tsx'
 import { CommentPanel, NewCommentPanel } from './comment-panel.tsx'

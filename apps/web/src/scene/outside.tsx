@@ -1,5 +1,15 @@
 import { useEffect, useMemo } from 'react'
-import { BufferGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, LinearSRGBColorSpace, RepeatWrapping, Shape, TextureLoader, Vector2 } from 'three'
+import {
+  BufferGeometry,
+  DoubleSide,
+  ExtrudeGeometry,
+  Float32BufferAttribute,
+  LinearSRGBColorSpace,
+  RepeatWrapping,
+  Shape,
+  TextureLoader,
+  Vector2,
+} from 'three'
 import { texture, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { metres, wallOutline } from '../model/geometry.ts'
@@ -72,7 +82,17 @@ export function Outside({ flat, minutes }: { flat: Flat; minutes: number }) {
     parts.material.emissiveNode = dark ? parts.glow.mul(parts.glow).mul(0.6) : null
     parts.material.needsUpdate = true
   }, [parts, dark])
-  return <mesh geometry={parts.geometry} material={parts.material} position={[0, 1.5, 0]} userData={{ backdrop: true }} frustumCulled={false} raycast={() => null} renderOrder={-1} />
+  return (
+    <mesh
+      geometry={parts.geometry}
+      material={parts.material}
+      position={[0, 1.5, 0]}
+      userData={{ backdrop: true }}
+      frustumCulled={false}
+      raycast={() => null}
+      renderOrder={-1}
+    />
+  )
 }
 
 /**
@@ -82,12 +102,20 @@ export function Outside({ flat, minutes }: { flat: Flat; minutes: number }) {
 export function FloorAbove({ flat }: { flat: Flat }) {
   const slab = useMemo(() => {
     const rooms = flat.rooms.filter((r) => r.kind !== 'ledge').map((r) => r.polygon)
-    const shapes = [...flat.walls.map((wall) => wallOutline(wall)), ...rooms].map((outline) => new Shape(outline.map(([x, y]) => new Vector2(metres(x), -metres(y)))))
+    const shapes = [...flat.walls.map((wall) => wallOutline(wall)), ...rooms].map(
+      (outline) => new Shape(outline.map(([x, y]) => new Vector2(metres(x), -metres(y)))),
+    )
     return new ExtrudeGeometry(shapes, { depth: 0.3, bevelEnabled: false })
   }, [flat])
   useEffect(() => () => slab.dispose(), [slab])
   return (
-    <mesh geometry={slab} rotation={[-Math.PI / 2, 0, 0]} position={[0, metres(flat.ceilingHeight) + 0.002, 0]} castShadow raycast={() => null}>
+    <mesh
+      geometry={slab}
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, metres(flat.ceilingHeight) + 0.002, 0]}
+      castShadow
+      raycast={() => null}
+    >
       <meshStandardMaterial color="#e9e6df" shadowSide={DoubleSide} userData={{ noRooms: true }} />
     </mesh>
   )

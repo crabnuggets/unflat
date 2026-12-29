@@ -102,7 +102,10 @@ interface Straight {
   rooms: [string, string]
   /** The most it can be bent, in mm. */
   most: number
-  ends: { sides: [Meeting, Meeting]; /** The wall it makes a corner with, unless it ends against a wall that goes on past it. */ corner?: Wall }[]
+  ends: {
+    sides: [Meeting, Meeting]
+    /** The wall it makes a corner with, unless it ends against a wall that goes on past it. */ corner?: Wall
+  }[]
 }
 
 /** What there is to know about a wall before bending it. Refuses one that cannot be bent at all. */
@@ -205,7 +208,9 @@ function bent(flat: Flat, id: string, by: number): Flat {
   if (start.mitre || end.mitre) next.mitre = { ...(start.mitre && { start: start.mitre }), ...(end.mitre && { end: end.mitre }) }
   trimmed.set(id, next)
 
-  const drawn = strips(next).slice(1).map((s) => [s[3]!, s[0]!] as const)
+  const drawn = strips(next)
+    .slice(1)
+    .map((s) => [s[3]!, s[0]!] as const)
   const outlines = [0, 1].flatMap((i): Redrawn[] => {
     const [from, to] = [start.points[i]!, end.points[i]!]
     const [low, high] = [toWall(next, from)[0], toWall(next, to)[0]]
@@ -213,8 +218,14 @@ function bent(flat: Flat, id: string, by: number): Flat {
     const [a, b] = [ends[0]!.sides[i]!, ends[1]!.sides[i]!]
     // The outline can run either way along the wall. The points between go after whichever end comes first.
     return (a.corner + 1) % flat.rooms.find((r) => r.id === a.room)!.polygon.length === b.corner
-      ? [{ ...a, points: [from, ...between] }, { ...b, points: [to] }]
-      : [{ ...b, points: [to, ...between.reverse()] }, { ...a, points: [from] }]
+      ? [
+          { ...a, points: [from, ...between] },
+          { ...b, points: [to] },
+        ]
+      : [
+          { ...b, points: [to, ...between.reverse()] },
+          { ...a, points: [from] },
+        ]
   })
   const result = {
     ...flat,
@@ -224,7 +235,12 @@ function bent(flat: Flat, id: string, by: number): Flat {
   }
   checkJoins(result, next, ends)
   const [long] = strips(wall, -CLOSE, length + CLOSE)
-  checkClear(result, next, flat.walls.filter((w) => strips(w).some((s) => overlap(long!, s) > 1)), strips(wall)[0])
+  checkClear(
+    result,
+    next,
+    flat.walls.filter((w) => strips(w).some((s) => overlap(long!, s) > 1)),
+    strips(wall)[0],
+  )
   return result
 }
 
@@ -232,7 +248,10 @@ function bent(flat: Flat, id: string, by: number): Flat {
 function moved(o: Opening, flat: Flat, changed: Map<string, Wall>): Opening {
   const now = changed.get(o.wall)
   if (!now) return o
-  const [u] = toWall(flat.walls.find((w) => w.id === o.wall)!, now.start)
+  const [u] = toWall(
+    flat.walls.find((w) => w.id === o.wall)!,
+    now.start,
+  )
   return u === 0 ? o : { ...o, at: o.at - u }
 }
 
@@ -377,7 +396,9 @@ function rounded(flat: Flat, rounding: RoundedCorner, bends: Curves['bends']): F
     if (along > Math.hypot(...near[sameWay ? i : 1 - i]!) + 0.5) throw tooLarge
     return plus(own, times(ways[i]!, along))
   })
-  const line = [steps[0]!, ...face(-bulge), steps[1]!].filter((p, i, all) => i === 0 || i === all.length - 1 || Math.min(apart(p, all[0]!), apart(p, all.at(-1)!)) > 2)
+  const line = [steps[0]!, ...face(-bulge), steps[1]!].filter(
+    (p, i, all) => i === 0 || i === all.length - 1 || Math.min(apart(p, all[0]!), apart(p, all.at(-1)!)) > 2,
+  )
   const result = {
     ...flat,
     walls: [...flat.walls.map((w) => changed.get(w.id) ?? w), arc],
