@@ -36,6 +36,11 @@ function Workspace() {
   const comparing = useStore((s) => s.comparison !== null)
   const looking = useStore((s) => s.looking)
   const view = useStore((s) => s.view)
+  const dragging = useStore((s) => s.dragged !== null)
+  // The panel takes its width from the view, which would slide away under a piece being dragged. So it waits for the drop.
+  const wanted = (selection !== null || adding !== null) && !comparing
+  const [open, setOpen] = useState(wanted)
+  if (open !== wanted && !dragging) setOpen(wanted)
   useShortcuts()
   useRefresh()
 
@@ -61,7 +66,7 @@ function Workspace() {
         <ViewBar />
         <Notice />
       </main>
-      {(selection || adding) && !comparing && (
+      {open && (
         <aside className="inspector" aria-label={adding ? 'Furniture' : 'Selection'}>
           {adding ? (
             <Catalogue />
