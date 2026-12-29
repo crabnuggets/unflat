@@ -9,6 +9,7 @@
 | Spot | A furniture placement in a design, such as "sofa". It has a position, a list of candidates, and one selected candidate. |
 | Candidate | A furniture item that could fill a spot. Switching candidates does not move the spot. |
 | Furniture item | A piece in the furniture library, with its size and 3D model. Many spots can use the same one. |
+| Fitting | A power socket or a light switch, where the flat really has one. |
 | Cove | A quarter circle that hollows out the line where a room's walls meet its ceiling. |
 | Comment | A change that the user asks for, pinned to a place in a design. Claude marks it done, and the user resolves it. |
 | Bend | How far the middle of a wall is moved sideways to make it an arc. |
@@ -23,6 +24,8 @@
 | Editor | Our own, not Pascal's | Pascal edits buildings. Unflat edits spots and options in a finished flat, and its designs must not depend on Pascal's format | |
 | Coves, bent walls and rounded corners | Numbers in a design, on top of a flat that stays as imported | They are choices about the renovation, like finishes, so designs can differ in them, and comparing, copying and undo already work. The flat stays a record of the floor plan | The user wants to draw or move walls |
 | What can curve | Light walls between two rooms, up to the ceiling, with no door, window or other wall along them. Corners where two such walls meet, except that these can have a door or window away from the corner | Structural and outside walls cannot be changed. Doors and windows are flat, and a wall that meets a bend would need a new length and end | The user needs a door in a curved wall |
+| Sockets and light switches | Real positions in the flat's data, or none at all | They decide where lamps and the TV can go, so a made-up one could be planned around. Like doors, they are a record of the flat and not a choice in a design | The user wants to plan new ones |
+| Adding fittings to a flat | In the flat's JSON, with `pnpm load` | A flat already comes in this way. It is done once, after measuring, so it did not need a screen or an MCP tool | They need changing often |
 | Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages cover what Unflat needs, and no plugin was needed | Unflat needs a change inside Pascal that Pascal will not accept |
 | Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | Sharing needs a hosted server |
 | Claude's access to designs | An MCP server that Claude Code starts, `server/mcp.ts`. It opens the same database as the app | It works when the app is closed, and the private server gets no new way in | Something other than Claude Code on this computer needs it |
@@ -48,6 +51,9 @@
 - Corners are rounded before walls are bent, and a wall can have only one of the two. The corner is named by where it is in the imported flat.
 - Walls on a real floor plan differ by a few millimetres in thickness. A rounded corner takes the thicker one, so its outside is smooth and the small step is inside.
 - Pieces that hang on a wall move with it when it bends, straight across, so that straightening it puts them back. Floor pieces stay where they are and get a warning.
+- A fitting moves with a bent wall in the same way. One where a rounded corner replaces the wall is not drawn, and the app and Claude say that it has to move. A new place for it would be made up, and refusing the corner would be wrong, because an electrician can move a socket.
+- `pnpm load` refuses a flat with a fitting that is not on a wall, is in a doorway or window, or faces no room. It cannot tell if `side` is wrong on a wall between two rooms, so check those in the plan.
+- With no fittings recorded, `get_design` leaves the field out. An empty list would say that the flat has no sockets.
 - Saving a design drops fields that the running code does not know. Worktrees share `data/`, so an older server still running in one of them removes the curves of any design it saves.
 - Scenes refer to models by ID, never by a path on one computer.
 - All loading and saving goes through one storage layer, so local and cloud storage are interchangeable.
@@ -58,7 +64,7 @@
 - Deleting a design only hides it.
 - A pin on a piece is kept from the piece's own position, and one on a wall by the wall and its side. The side cannot be worked out later, because a wall can bend past where the pin was.
 - A comment has no version. `changeComment` reads and writes it in one step, because the user and Claude can reply at the same moment.
-- A `pnpm export` from before there were comments leaves them out without saying so.
+- A `pnpm export` from before there were comments or fittings leaves them out without saying so. So does an older `pnpm load` with fittings.
 - The pictures a design was made from are in `mood-boards/<design ID>/` in the data folder. Nothing else links them to it. `list_designs` gives Claude the folder, because looking for it means looking through the user's private files.
 - `&picture=<room ID>` in a link frames that room and does not mark the design as the open one. Claude uses it to look at its work, and marking it would change which design Claude works on next.
 - Git worktrees all use the main checkout's `data/`, because deleting a worktree would delete anything saved in it. Set `UNFLAT_DATA` to use another folder, for example a copy for testing.
@@ -127,7 +133,7 @@ These are for version 1.1.6. Check them when upgrading.
 - Strong light is held back before it is multiplied by the colour of things, and the view through a window is shown darker than it is. Photographers of rooms blend exposures for the same reason: boards in the sun and the buildings outside would both be white.
 - The buildings outside are one picture made by `packages/pipeline/outside.py`, seen from 36 m up. It does not follow the flat's floor. Shade and sunshine are kept apart in it, because if the sun comes in through a window, the walls you see from that window are in shade.
 - A rug's loops are a height map, not triangles. A ray that enters the pile first looks for legs standing in it, or they would end in a clean cut. The rug's edge is real yarn, so its slot must be called `border`, which the tracer leaves out of this.
-- Skirting boards and window handles (`trim.ts`) are only for looks. They are not in the flat's data, and nothing measures against them. Sockets and switches are left out, because where they are matters when planning.
+- Skirting boards and window handles (`trim.ts`) are only for looks. They are not in the flat's data, and nothing measures against them. Sockets and switches are drawn there too, but only the ones in the flat's data. The look of the plate is made up, and its place never is.
 
 ## Layout
 

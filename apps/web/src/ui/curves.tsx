@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { coveProblems } from '../model/cove.ts'
+import { displaced, fittingRoom } from '../model/fittings.ts'
 import { wallAxes } from '../model/geometry.ts'
 import { bendable, cornerKey, roundable, shapeOf } from '../model/shaped.ts'
 import { shape, useStore } from '../state/store.ts'
@@ -34,6 +35,13 @@ export function Curves({ room }: { room: string }) {
     design,
     flat.rooms.find((r) => r.id === room)!,
   )
+  // A rounded corner is changed from the room outside it, but can also take a fitting from the room behind.
+  const gone = displaced(imported, flat).flatMap((f) => {
+    const own = fittingRoom(imported, f)
+    return own && (own.id === room || corners.length > 0)
+      ? [{ id: f.id, text: `A ${f.kind} in ${own.name} has to move, because its part of the wall is gone` }]
+      : []
+  })
 
   return (
     <section>
@@ -68,6 +76,13 @@ export function Curves({ room }: { room: string }) {
             change={(by) => ({ do: 'bend', wall: id, into: by < 0 ? beyond : room, by: Math.abs(by) })}
           />
         ))}
+        {gone.length > 0 && (
+          <ul className="problems">
+            {gone.map(({ id, text }) => (
+              <li key={id}>{text}</li>
+            ))}
+          </ul>
+        )}
       </div>
       <p className="hint">
         {corners.length > 0 ? 'Coves and corners take a radius. ' : 'A cove takes its radius. '}

@@ -43,6 +43,7 @@ export const designOf = (...spots: Spot[]) => Design.parse({ ...sampleDesign, sp
 export const curveFlat = Flat.parse({
   ...sampleFlat,
   id: 'curve-flat',
+  fittings: [],
   walls: [
     { id: 'north', start: [-200, -100], end: [9200, -100], thickness: 200, structural: true },
     { id: 'west', start: [-100, 0], end: [-100, 6000], thickness: 200, structural: true },

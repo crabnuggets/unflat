@@ -1,14 +1,18 @@
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, DoubleSide } from 'three'
+import { sideOf, wallOf } from '../model/fittings.ts'
 import { metres, onWall, strips, wallAxes } from '../model/geometry.ts'
 import { doorSweep } from '../model/layout.ts'
-import type { Flat, Point, Wall } from '../model/schema.ts'
+import type { Fitting, Flat, Point, Wall } from '../model/schema.ts'
 
 const LIFT = 0.004
 
-/** Inks the walls in the plan view, with gaps for doors, glass for windows and the arc each door swings through. */
+/**
+ * Inks the walls in the plan view, with gaps for doors, glass for windows and the arc each door swings through.
+ * Sockets and switches are marked over the furniture, because what matters is which piece is in front of one.
+ */
 export function PlanWalls({ flat }: { flat: Flat }) {
-  const { solid, glass, swings } = useMemo(() => {
+  const { solid, glass, swings, marks } = useMemo(() => {
     const top = metres(flat.ceilingHeight) + LIFT
     const quads = { solid: [] as number[], glass: [] as number[] }
     const quad = (to: number[], wall: Wall, u0: number, u1: number, half: number, y: number) => {
@@ -45,9 +49,10 @@ export function PlanWalls({ flat }: { flat: Flat }) {
         lines.push(metres(p[0]), top, metres(p[1]), metres(q[0]), top, metres(q[1]))
       })
     }
-    return { solid: geometry(quads.solid), glass: geometry(quads.glass), swings: geometry(lines) }
+    const marks = flat.fittings.flatMap((f) => mark(flat, f)).flatMap(([x, z]) => [metres(x), top + LIFT, metres(z)])
+    return { solid: geometry(quads.solid), glass: geometry(quads.glass), swings: geometry(lines), marks: geometry(marks) }
   }, [flat])
-  useEffect(() => () => [solid, glass, swings].forEach((g) => g.dispose()), [solid, glass, swings])
+  useEffect(() => () => [solid, glass, swings, marks].forEach((g) => g.dispose()), [solid, glass, swings, marks])
 
   return (
     <>
@@ -60,8 +65,34 @@ export function PlanWalls({ flat }: { flat: Flat }) {
       <lineSegments geometry={swings} raycast={() => null}>
         <lineBasicMaterial color="#7c898d" toneMapped={false} />
       </lineSegments>
+      {flat.fittings.length > 0 && (
+        <mesh geometry={marks} raycast={() => null}>
+          <meshBasicMaterial color="#b4551f" side={DoubleSide} toneMapped={false} />
+        </mesh>
+      )}
     </>
   )
+}
+
+/**
+ * The mark of a fitting, as triangles on the plan. As on an electrician's drawing, a socket is a half disc against
+ * the wall and a switch is a dot on a stem, one for each on the plate. Real plates would be too small to see.
+ */
+function mark(flat: Flat, f: Fitting): Point[] {
+  const wall = wallOf(flat, f)!
+  const face = wall.thickness / 2
+  const at = (u: number, v: number) => onWall(wall, f.at + u, sideOf(f) * (face + v))
+  const fan = (u: number, v: number, radius: number, turn: number) =>
+    Array.from({ length: 16 }, (_, i) => [i, i + 1].map((n) => (n / 16) * turn)).flatMap(([a, b]) => [
+      at(u, v),
+      at(u + radius * Math.cos(a!), v + radius * Math.sin(a!)),
+      at(u + radius * Math.cos(b!), v + radius * Math.sin(b!)),
+    ])
+  return Array.from({ length: f.gangs }, (_, i) => i - (f.gangs - 1) / 2).flatMap((n) => {
+    if (f.kind === 'socket') return fan(n * 150, 0, 70, Math.PI)
+    const u = n * 90
+    return [at(u - 8, 0), at(u + 8, 0), at(u + 8, 130), at(u - 8, 0), at(u + 8, 130), at(u - 8, 130), ...fan(u, 130, 38, Math.PI * 2)]
+  })
 }
 
 /** The same wall moved sideways. */

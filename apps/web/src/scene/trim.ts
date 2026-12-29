@@ -1,6 +1,7 @@
+import { plateOf, sideOf, wallOf } from '../model/fittings.ts'
 import { metres, onWall, plus, toWall, wallAxes } from '../model/geometry.ts'
 import { roomAt } from '../model/layout.ts'
-import type { Design, Flat, Opening, Point, Wall } from '../model/schema.ts'
+import type { Design, Fitting, Flat, Opening, Point, Wall } from '../model/schema.ts'
 import type { Reveal } from './reveals.ts'
 
 type Vec = [number, number, number]
@@ -11,11 +12,13 @@ const SKIRTING = { height: 80, depth: 15, round: 3 }
 /**
  * The small parts every finished room has: skirting boards, and the sashes, seals, handles and sill of a window.
  * They are not in a flat's data and take no room on the plan. Without them walls look like cut card.
+ * Sockets and switches are drawn here too, but only the ones that the flat's data has, where it has them.
  */
 export function trims(flat: Flat, design: Design): Reveal[] {
   return [
     ...flat.rooms.flatMap((room) => (tiled(design, room.id) || room.kind === 'ledge' ? [] : skirting(flat, room.polygon))),
     ...flat.openings.flatMap((o) => (o.kind === 'window' ? sashes(flat, o) : [])),
+    ...flat.fittings.flatMap((f) => plate(flat, f)),
   ]
 }
 
@@ -159,9 +162,42 @@ function sashes(flat: Flat, o: Opening): Reveal[] {
   return found
 }
 
-/** Makes boxes on a wall: `u` along it, `y` up from the floor and `v` from its middle into the room, in mm. */
-function blocks(wall: Wall, side: number) {
-  const { along, toA } = wallAxes(wall)
+/** A white plate, with a rocker for each switch, or the three holes and the switch of each socket. */
+function plate(flat: Flat, f: Fitting): Reveal[] {
+  const wall = wallOf(flat, f)!
+  const block = blocks(wall, sideOf(f), f.at)
+  const { width, height } = plateOf(f)
+  const back = wall.thickness / 2
+  const face = back + 9
+  /** A box by its middle from the middle of the plate, its size, and how far it reaches from the wall. */
+  const part = (finish: string, [u, y]: Point, [w, h]: Point, v: Range) =>
+    block(finish, [f.at + u - w / 2, f.at + u + w / 2], [f.height + y - h / 2, f.height + y + h / 2], v)
+  // Thin dark parts are gaps and holes. The one behind the plate is its edge, or it would not show on a white wall.
+  const dark = (middle: Point, size: Point) => part('plastic-dark', middle, size, [face - 1, face + 0.3])
+  const rocker = (middle: Point, [w, h]: Point) => [
+    ...dark(middle, [w, h]),
+    ...part('lacquer-white', middle, [w - 2, h - 2], [face - 1, face + 3]),
+  ]
+  const each = Array.from({ length: f.gangs }, (_, i) => i - (f.gangs - 1) / 2)
+  return [
+    ...part('plastic-dark', [0, 0], [width + 2, height + 2], [back - 1, back + 1]),
+    ...part('lacquer-white', [0, 0], [width, height], [back - 1, face]),
+    ...each.flatMap((n) =>
+      f.kind === 'switch'
+        ? rocker([(n * 66) / f.gangs, 0], [66 / f.gangs, 66])
+        : [
+            ...dark([n * 60, 6], [4, 8]),
+            ...dark([n * 60 - 11, -16], [7, 4]),
+            ...dark([n * 60 + 11, -16], [7, 4]),
+            ...rocker([n * 60, 28], [12, 18]),
+          ],
+    ),
+  ]
+}
+
+/** Makes boxes on a wall: `u` along it, `y` up from the floor and `v` from its middle into the room, in mm. On a bent wall they face the way it does near `middle`. */
+function blocks(wall: Wall, side: number, middle = 0) {
+  const { along, toA } = wallAxes(wall, middle)
   return (finish: string, u: Range, y: Range, v: Range): Reveal[] => {
     const at = (i: number, j: number, k: number): Vec => {
       const [x, z] = onWall(wall, u[i]!, v[k]! * side)

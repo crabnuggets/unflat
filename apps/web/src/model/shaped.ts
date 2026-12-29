@@ -1,6 +1,7 @@
 import { circleOf, contains, dot, minus, onWall, overlap, plus, signedArea, strips, toWall, wallAxes } from './geometry.ts'
+import { fittingRoom, wallOf } from './fittings.ts'
 import { doorName, doorSweep, solidParts, TOLERANCE } from './layout.ts'
-import type { Design, Flat, Opening, Point, Room, RoundedCorner, Wall } from './schema.ts'
+import type { Design, Fitting, Flat, Opening, Point, Room, RoundedCorner, Wall } from './schema.ts'
 
 // A design can bend walls and round corners. The imported flat stays as it is, and `shaped` works out
 // the flat that results: walls with a `bend`, and rooms whose outlines follow them.
@@ -55,7 +56,10 @@ export function shapeOf(imported: Flat, { bends, corners }: Curves): Shape {
   for (const c of corners) attempt(cornerKey(c), (f) => rounded(f, c, bends))
   for (const [wall, by] of Object.entries(bends)) attempt(wall, (f) => bent(f, wall, by))
   // What is worked out from a wall is kept by wall, but depends on the rooms beside it too. So every wall is new.
-  if (flat !== imported) flat = { ...flat, walls: flat.walls.map((w) => ({ ...w })) }
+  if (flat !== imported) {
+    flat = { ...flat, walls: flat.walls.map((w) => ({ ...w })) }
+    flat.fittings = refitted(imported, flat)
+  }
   const shape = { flat, refused }
   byCorners.set(corners, shape)
   return shape
@@ -253,6 +257,15 @@ function moved(o: Opening, flat: Flat, changed: Map<string, Wall>): Opening {
     now.start,
   )
   return u === 0 ? o : { ...o, at: o.at - u }
+}
+
+/** Keeps fittings where they are on the plan, or straight across from there on a bent wall. One whose stretch of wall is gone is left out. */
+function refitted(imported: Flat, flat: Flat): Fitting[] {
+  const carry = (f: Fitting) => {
+    const now = wallOf(flat, f)!
+    return { ...f, at: toWall(now, carried(imported, onWall(wallOf(imported, f)!, f.at, 0), now))[0] }
+  }
+  return imported.fittings.map(carry).filter((f) => fittingRoom(flat, f))
 }
 
 /** Refuses a bend that pulls the wall's end out of the one it runs into. */
