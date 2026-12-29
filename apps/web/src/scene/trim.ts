@@ -185,7 +185,8 @@ function plate(flat: Flat, f: Fitting): Reveal[] {
   const each = Array.from({ length: f.gangs }, (_, i) => i - (f.gangs - 1) / 2)
   return [
     // They start inside the wall, because the outside of a bend falls away behind their ends.
-    ...part('plastic-dark', [0, 0], [width + 2, height + 2], [back - 6, back + 1]),
+    // The edge is only cut off from the wall out, so that 1 mm of it shows round the plate.
+    ...part('plastic-dark', [0, 0], [width + 2, height + 2], [back - 6, back + 2.5]),
     ...part('lacquer-white', [0, 0], [width, height], [back - 6, face]),
     ...each.flatMap((n) =>
       f.kind === 'switch'
