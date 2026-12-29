@@ -8,7 +8,8 @@ import { clickedNode } from '../src/scene/build-scene.ts'
 import { curveDesign, curveFlat, designOf, items, sampleDesign, sampleFlat, spot } from './fixtures.ts'
 
 const INSIDE: Place = [3000, 3000, 1600]
-const pin = (clicked: Clicked, at: Place, design: Design, flat: Flat = sampleFlat, from = INSIDE) => pinTo(clicked, at, from, shaped(flat, design), design, items)!
+const pin = (clicked: Clicked, at: Place, design: Design, flat: Flat = sampleFlat, from = INSIDE) =>
+  pinTo(clicked, at, from, shaped(flat, design), design, items)!
 const now = (pinned: ReturnType<typeof pin>, design: Design, flat: Flat = sampleFlat) => pinOf(pinned, shaped(flat, design), design, items)
 
 describe('a pin on a piece', () => {
@@ -18,7 +19,11 @@ describe('a pin on a piece', () => {
 
   it('moves and turns with it', () => {
     expect(pinned).toMatchObject({ room: 'living', on: { item: 'sofa-linen-oak', part: 'fabric', offset: [1000, 100, 400] } })
-    expect(now(pinned, designOf({ ...sofa, position: [3000, 2000], rotation: 90 }))).toEqual({ point: [2900, 3000, 400], room: 'living', gone: false })
+    expect(now(pinned, designOf({ ...sofa, position: [3000, 2000], rotation: 90 }))).toEqual({
+      point: [2900, 3000, 400],
+      room: 'living',
+      gone: false,
+    })
   })
 
   it('stays on a smaller item that replaces it', () => {
@@ -31,10 +36,30 @@ describe('a pin on a piece', () => {
   })
 
   it('tells Claude which item it was about', () => {
-    const comment = Comment.parse({ ...pinned, id: 'c', design: 'd', number: 1, text: 'Too bulky', from: INSIDE, state: 'open', replies: [], createdAt: '' })
+    const comment = Comment.parse({
+      ...pinned,
+      id: 'c',
+      design: 'd',
+      number: 1,
+      text: 'Too bulky',
+      from: INSIDE,
+      state: 'open',
+      replies: [],
+      createdAt: '',
+    })
     const told = (design: Design) => describeComment(comment, design, sampleFlat, items, 'c.webp')
-    expect(told(designOf(sofa))).toMatchObject({ on: 'spot', spot: 'sofa', part: 'fabric', item: 'sofa-linen-oak', itemNow: undefined, point: [2500, 1100, 400] })
-    expect(told(designOf({ ...sofa, candidates: ['sofa-modular-cream'], selected: 'sofa-modular-cream' }))).toMatchObject({ item: 'sofa-linen-oak', itemNow: 'sofa-modular-cream' })
+    expect(told(designOf(sofa))).toMatchObject({
+      on: 'spot',
+      spot: 'sofa',
+      part: 'fabric',
+      item: 'sofa-linen-oak',
+      itemNow: undefined,
+      point: [2500, 1100, 400],
+    })
+    expect(told(designOf({ ...sofa, candidates: ['sofa-modular-cream'], selected: 'sofa-modular-cream' }))).toMatchObject({
+      item: 'sofa-linen-oak',
+      itemNow: 'sofa-modular-cream',
+    })
     expect(told(designOf())).toMatchObject({ spot: 'sofa', gone: true })
   })
 })
@@ -43,9 +68,12 @@ describe('a pin on a wall', () => {
   const wall = curveFlat.walls.find((w) => w.id === 'kitchen-west')!
   const straight = { ...curveDesign, bends: {}, corners: [] }
 
-  it.each([['living', 1], ['kitchen', -1]] as const)('stays on the side of the %s when the wall bends past it', (room, side) => {
+  it.each([
+    ['living', 1],
+    ['kitchen', -1],
+  ] as const)('stays on the side of the %s when the wall bends past it', (room, side) => {
     // Which side is `a` depends on the way the wall was drawn.
-    const at = [1, -1].map((s) => onWall(wall, 1450, (s * wall.thickness) / 2)).find(([x]) => (x < 6550) === (side === 1))!
+    const at = [1, -1].map((s) => onWall(wall, 1450, (s * wall.thickness) / 2)).find(([x]) => x < 6550 === (side === 1))!
     const pinned = pin({ kind: 'wall', wall: wall.id }, [...at, 1200], straight, curveFlat)
     expect(pinned.room).toBe(room)
     const [x, y, height] = now(pinned, { ...curveDesign, corners: [] }, curveFlat).point
@@ -66,7 +94,10 @@ describe('a pin on a wall', () => {
 })
 
 it('puts a window in the room that the user looks at it from', () => {
-  expect(pin({ kind: 'opening', opening: 'living-window' }, [2800, -75, 1500], sampleDesign)).toMatchObject({ room: 'living', on: { kind: 'opening' } })
+  expect(pin({ kind: 'opening', opening: 'living-window' }, [2800, -75, 1500], sampleDesign)).toMatchObject({
+    room: 'living',
+    on: { kind: 'opening' },
+  })
 })
 
 it('knows what was clicked, and leaves out what cannot have a comment', () => {

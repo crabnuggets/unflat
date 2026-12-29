@@ -18,7 +18,12 @@ export const itemOf = (spot: Spot, items: Items) => items.get(spot.selected)
 export function footprint(spot: Spot, item: Item): Point[] {
   const [w, d] = item.size
   const back = item.mount === 'wall' ? 0 : -d / 2
-  const corners: Point[] = [[-w / 2, back], [w / 2, back], [w / 2, back + d], [-w / 2, back + d]]
+  const corners: Point[] = [
+    [-w / 2, back],
+    [w / 2, back],
+    [w / 2, back + d],
+    [-w / 2, back + d],
+  ]
   return corners.map((c) => plus(spot.position, turn(c, spot.rotation)))
 }
 
@@ -53,9 +58,7 @@ function bendParts(wall: Wall) {
 /** The solid parts of a wall at floor level, leaving out doorways. */
 export function solidParts(flat: Flat, wall: Wall): Point[][] {
   const count = wall.bend ? bendParts(wall) : 1
-  const doors = flat.openings
-    .filter((o) => o.wall === wall.id && isDoorway(o))
-    .sort((a, b) => a.at - b.at)
+  const doors = flat.openings.filter((o) => o.wall === wall.id && isDoorway(o)).sort((a, b) => a.at - b.at)
   const parts: Point[][] = []
   let from = 0
   const add = (to: number) => {
@@ -102,7 +105,12 @@ export function threshold(flat: Flat, o: Opening): Point[] | null {
   const wall = flat.walls.find((w) => w.id === o.wall)
   if (!wall || !isDoorway(o)) return null
   const [half, deep] = [o.width / 2 - 60, wall.thickness / 2 + 450]
-  return [onWall(wall, o.at - half, -deep), onWall(wall, o.at + half, -deep), onWall(wall, o.at + half, deep), onWall(wall, o.at - half, deep)]
+  return [
+    onWall(wall, o.at - half, -deep),
+    onWall(wall, o.at + half, -deep),
+    onWall(wall, o.at + half, deep),
+    onWall(wall, o.at - half, deep),
+  ]
 }
 
 export function roomAt(flat: Flat, point: Point) {
@@ -117,10 +125,7 @@ export function roomOf(flat: Flat, spot: Spot) {
 
 function share(spot: Spot, other: Spot) {
   if (spot.on === other.id || other.on === spot.id) return true
-  return (
-    (TUCKS_IN.has(spot.kind) && HAS_KNEE_ROOM.has(other.kind)) ||
-    (TUCKS_IN.has(other.kind) && HAS_KNEE_ROOM.has(spot.kind))
-  )
+  return (TUCKS_IN.has(spot.kind) && HAS_KNEE_ROOM.has(other.kind)) || (TUCKS_IN.has(other.kind) && HAS_KNEE_ROOM.has(spot.kind))
 }
 
 export interface Problem {
@@ -139,7 +144,9 @@ export function problems(spot: Spot, flat: Flat, design: Design, items: Items): 
 
   const intoWall = Math.max(
     0,
-    ...wallShapes(flat).filter((w) => w.height > low + 1).map((w) => overlap(shape, w.shape)),
+    ...wallShapes(flat)
+      .filter((w) => w.height > low + 1)
+      .map((w) => overlap(shape, w.shape)),
   )
   if (intoWall > TOLERANCE) found.push({ text: `${Math.round(intoWall)} mm into the wall`, by: intoWall })
   if (high > flat.ceilingHeight + TOLERANCE)
@@ -196,7 +203,9 @@ export function clearances(spot: Spot, flat: Flat, design: Design, items: Items)
   if (!item) return []
   const shape = footprint(spot, item)
   const [low, high] = heights(spot, item, flat, design, items)
-  const around = wallShapes(flat).filter((w) => w.height > low).map((w) => w.shape)
+  const around = wallShapes(flat)
+    .filter((w) => w.height > low)
+    .map((w) => w.shape)
   for (const other of design.spots) {
     const its = itemOf(other, items)
     if (other.id === spot.id || other.hidden || !its || other.on === spot.id || spot.on === other.id) continue
@@ -234,7 +243,9 @@ export function settle(spot: Spot, wanted: Point, flat: Flat, design: Design, it
   if (!isSquare(spot.rotation) || item.mount === 'ceiling') return { position: grid, rotation: spot.rotation }
 
   const shape = footprint({ ...spot, position: wanted }, item)
-  const others = wallShapes(flat).filter((w) => !w.wall.bend).map((w) => w.shape)
+  const others = wallShapes(flat)
+    .filter((w) => !w.wall.bend)
+    .map((w) => w.shape)
   const moving = new Set([spot.id, ...standingOn(design, spot.id).map((s) => s.id)])
   for (const other of design.spots) {
     const its = itemOf(other, items)

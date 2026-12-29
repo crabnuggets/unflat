@@ -18,11 +18,22 @@ export function Curves({ room }: { room: string }) {
       const found = bendable(imported, wall.id)
       if (typeof found === 'string' || !found.rooms.includes(room)) return []
       const beyond = found.rooms.find((r) => r !== room) ?? room
-      return [{ id: wall.id, beyond, name: `Wall to ${name(beyond)}, ${(wallAxes(wall).length / 1000).toFixed(1)} m`, side: found.rooms[0] === room ? 1 : -1 }]
+      return [
+        {
+          id: wall.id,
+          beyond,
+          name: `Wall to ${name(beyond)}, ${(wallAxes(wall).length / 1000).toFixed(1)} m`,
+          side: found.rooms[0] === room ? 1 : -1,
+        },
+      ]
     })
     return { walls, corners: roundable(imported, room).map(({ at, behind }) => ({ at, name: `Corner of ${name(behind)}` })) }
   }, [imported, room])
-  const covered = coveProblems(flat, design, flat.rooms.find((r) => r.id === room)!)
+  const covered = coveProblems(
+    flat,
+    design,
+    flat.rooms.find((r) => r.id === room)!,
+  )
 
   return (
     <section>
@@ -88,7 +99,14 @@ function Curve(props: {
       }}
       onBlur={() => useStore.setState({ marked: null })}
     >
-      <NumberField label={label} unit="mm" value={value} step={10} min={min} onChange={(next) => setRefused({ text: shape(change(next), `curve ${label}`), value })} />
+      <NumberField
+        label={label}
+        unit="mm"
+        value={value}
+        step={10}
+        min={min}
+        onChange={(next) => setRefused({ text: shape(change(next), `curve ${label}`), value })}
+      />
       {wrong && (
         <p className="wrong" role="status">
           {wrong}

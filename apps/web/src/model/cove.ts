@@ -58,7 +58,10 @@ function backed(flat: Flat, from: Point, along: Point, inward: Point, length: nu
     if (o.sill + o.height < flat.ceilingHeight - 1) continue
     const wall = flat.walls.find((w) => w.id === o.wall)!
     for (const [low, high] of strips(wall, o.at - o.width / 2, o.at + o.width / 2).flatMap(inside)) {
-      const cut = joined.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, low)], [Math.max(a, high), b]])
+      const cut = joined.flatMap(([a, b]): [number, number][] => [
+        [a, Math.min(b, low)],
+        [Math.max(a, high), b],
+      ])
       joined.splice(0, joined.length, ...cut)
     }
   }
@@ -191,7 +194,9 @@ export function coveProblems(flat: Flat, design: Design, room: Room): string[] {
     const wall = flat.walls.find((w) => w.id === o.wall)!
     const beside = [1, -1].some((side) => contains(room.polygon, onWall(wall, o.at, side * (wall.thickness / 2 + 40))))
     const head = o.sill + o.height
-    return beside && head < flat.ceilingHeight - 1 && head > flat.ceilingHeight - radius ? [{ head, name: o.kind === 'window' ? 'window' : 'door' }] : []
+    return beside && head < flat.ceilingHeight - 1 && head > flat.ceilingHeight - radius
+      ? [{ head, name: o.kind === 'window' ? 'window' : 'door' }]
+      : []
   })
   const highest = heads.sort((a, b) => b.head - a.head)[0]
   if (highest) {
@@ -244,15 +249,37 @@ export function coveSurface(flat: Flat, room: Room, radius: number) {
     for (let k = 0; k < STEPS; k++) {
       const [low, high] = [levels[k]!, levels[k + 1]!]
       const [[a, b], [d, c]] = [low.ends[i]!, high.ends[i]!]
-      if (edge.coved) quad([[a, low, from], [b, low, to], [c, high, to], [d, high, from]], edge.inward, along)
+      if (edge.coved)
+        quad(
+          [
+            [a, low, from],
+            [b, low, to],
+            [c, high, to],
+            [d, high, from],
+          ],
+          edge.inward,
+          along,
+        )
       else {
         // The cut end of a cove. At a corner it is seen from beyond the room, and partway along a wall from inside it.
         const flatEnd = { out: 1, down: 0 }
         const [start, end] = levels[0]!.ends[i]!
         const facing = Math.hypot(...minus(end, start)) > 0.5 ? times(edge.inward, -1) : edge.inward
-        for (const [corner, p, q] of [[start, a, d], [end, b, c]] as const)
+        for (const [corner, p, q] of [
+          [start, a, d],
+          [end, b, c],
+        ] as const)
           if (Math.hypot(...minus(q, corner)) > 0.5)
-            quad([[corner, { ...low, ...flatEnd }, facing], [p, { ...low, ...flatEnd }, facing], [q, { ...high, ...flatEnd }, facing], [corner, { ...high, ...flatEnd }, facing]], facing, along)
+            quad(
+              [
+                [corner, { ...low, ...flatEnd }, facing],
+                [p, { ...low, ...flatEnd }, facing],
+                [q, { ...high, ...flatEnd }, facing],
+                [corner, { ...high, ...flatEnd }, facing],
+              ],
+              facing,
+              along,
+            )
       }
     }
   })

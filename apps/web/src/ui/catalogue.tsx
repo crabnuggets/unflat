@@ -1,5 +1,5 @@
 import { ArrowLeft, Ruler } from 'lucide-react'
-import { type FormEvent, useMemo, useState } from 'react'
+import { type SubmitEvent, useMemo, useState } from 'react'
 import { FINISHES } from '../model/finishes.ts'
 import type { Item } from '../model/schema.ts'
 import { addItem, addOption, addSpot, useStore } from '../state/store.ts'
@@ -25,7 +25,7 @@ export function Catalogue() {
       return words.every((w) => text.includes(w))
     })
     const byCategory = Map.groupBy(found, (i) => i.category)
-    const rank = (c: string) => (ORDER.indexOf(c) + 1 || ORDER.length + 1)
+    const rank = (c: string) => ORDER.indexOf(c) + 1 || ORDER.length + 1
     return [...byCategory].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
   }, [items, search, spot])
 
@@ -62,7 +62,9 @@ export function Catalogue() {
           </button>
           {groups.length === 0 && (
             <p className="hint">
-              {search ? 'Nothing matches. Try another word, or add the piece by its size.' : 'Every piece that suits this place is already an option.'}
+              {search
+                ? 'Nothing matches. Try another word, or add the piece by its size.'
+                : 'Every piece that suits this place is already an option.'}
             </p>
           )}
           {groups.map(([category, list]) => (
@@ -92,7 +94,7 @@ function NewPiece(props: { kind?: string | undefined; category?: string | undefi
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     const text = (name: string) => String(data.get(name) ?? '').trim()

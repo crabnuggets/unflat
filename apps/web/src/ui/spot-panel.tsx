@@ -71,11 +71,7 @@ function Open({ spot }: { spot: Spot }) {
       <section>
         <h3>Options</h3>
         <Options spot={spot} />
-        <button
-          type="button"
-          className="button wide"
-          onClick={() => useStore.setState({ adding: { spot: spot.id } })}
-        >
+        <button type="button" className="button wide" onClick={() => useStore.setState({ adding: { spot: spot.id } })}>
           <Plus size={16} aria-hidden="true" /> Add an option
         </button>
       </section>

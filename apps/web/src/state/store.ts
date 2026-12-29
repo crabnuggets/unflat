@@ -3,7 +3,19 @@ import * as changes from '../model/changes.ts'
 import { pinOf } from '../model/comments.ts'
 import { roomiest } from '../model/geometry.ts'
 import { itemOf, type Items, normal, place, roomOf } from '../model/layout.ts'
-import type { Comment, CommentChange, Design, DesignSummary, Flat, Item, NewComment, NewItem, Point, RoomFinish, Spot } from '../model/schema.ts'
+import type {
+  Comment,
+  CommentChange,
+  Design,
+  DesignSummary,
+  Flat,
+  Item,
+  NewComment,
+  NewItem,
+  Point,
+  RoomFinish,
+  Spot,
+} from '../model/schema.ts'
 import { shaped } from '../model/shaped.ts'
 import { standingPlace } from '../model/standing.ts'
 import { api, SaveConflict } from './api.ts'
@@ -181,7 +193,10 @@ function panelIn(design: Design) {
   const { selection, adding, commenting, comments } = get()
   const lacks = (id: string) => !design.spots.some((s) => s.id === id)
   const elsewhere = design.id !== get().design?.id
-  const gone = selection?.kind === 'comment' ? !comments.some((c) => c.id === selection.id && c.design === design.id) : selection?.kind === 'spot' && lacks(selection.id)
+  const gone =
+    selection?.kind === 'comment'
+      ? !comments.some((c) => c.id === selection.id && c.design === design.id)
+      : selection?.kind === 'spot' && lacks(selection.id)
   return {
     selection: gone ? null : selection,
     adding: adding && 'spot' in adding && lacks(adding.spot) ? null : adding,
@@ -381,7 +396,10 @@ export function duplicateSpot(id: string) {
   if (!design || !spot || !item) return
   const copy: Spot = {
     ...spot,
-    id: changes.freeId(spot.id, design.spots.map((s) => s.id)),
+    id: changes.freeId(
+      spot.id,
+      design.spots.map((s) => s.id),
+    ),
     position: [spot.position[0] + Math.min(item.size[0], 600), spot.position[1]],
   }
   edit((d) => ({ ...d, spots: [...d.spots, copy] }))
@@ -464,7 +482,12 @@ export async function openDesign(id: string) {
 export async function duplicateDesign(name: string) {
   const { design } = get()
   if (!design) return
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'design'
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 50) || 'design'
   const copy: Design = { ...design, id: `${slug}-${Date.now().toString(36)}`, name }
   const { version } = await api.save(copy, 0)
   const { id, flat, summary } = copy
@@ -492,7 +515,11 @@ export async function deleteDesign(id: string) {
   await api.remove(id)
   const back = async () => {
     await api.restore(id)
-    set({ designs: get().designs.filter((d) => d.id !== id).toSpliced(designs.indexOf(gone), 0, gone) })
+    set({
+      designs: get()
+        .designs.filter((d) => d.id !== id)
+        .toSpliced(designs.indexOf(gone), 0, gone),
+    })
   }
   set({ designs: get().designs.filter((d) => d.id !== id), notice: { text: `Deleted ${gone.name}`, undo: back } })
 }

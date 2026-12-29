@@ -39,9 +39,7 @@ export function RoomPanel({ id }: { id: string }) {
           <button
             type="button"
             className="button wide"
-            onClick={() =>
-              edit((d) => ({ ...d, rooms: { ...d.rooms, ...Object.fromEntries(same.map((r) => [r.id, finish])) } }))
-            }
+            onClick={() => edit((d) => ({ ...d, rooms: { ...d.rooms, ...Object.fromEntries(same.map((r) => [r.id, finish])) } }))}
           >
             Use these in every {room.kind}
           </button>

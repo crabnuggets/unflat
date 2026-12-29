@@ -8,8 +8,7 @@ let applied: { flat: string; nodes: Record<string, AnyNode> } | null = null
 
 function changed(before: AnyNode, after: AnyNode) {
   const fields = Object.entries(after).filter(
-    ([key, value]) =>
-      key !== 'children' && JSON.stringify(value) !== JSON.stringify((before as Record<string, unknown>)[key]),
+    ([key, value]) => key !== 'children' && JSON.stringify(value) !== JSON.stringify((before as Record<string, unknown>)[key]),
   )
   return fields.length > 0 ? (Object.fromEntries(fields) as Partial<AnyNode>) : null
 }
@@ -32,7 +31,7 @@ export function syncScene(flat: Flat, design: Design, items: Items) {
       .map((n) => ({ node: n, parentId: n.parentId as AnyNodeId }))
     const update = Object.values(nodes).flatMap((n) => {
       const data = before[n.id] && changed(before[n.id]!, n)
-      return data ? [{ id: n.id as AnyNodeId, data }] : []
+      return data ? [{ id: n.id, data }] : []
     })
     const gone = Object.keys(before).filter((id) => !(id in nodes)) as AnyNodeId[]
     if (create.length + update.length + gone.length > 0) scene.applyNodeChanges({ create, update, delete: gone })

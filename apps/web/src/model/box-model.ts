@@ -1,5 +1,6 @@
 import { metres } from './geometry.ts'
 
+// oxfmt-ignore
 const FACES: { normal: [number, number, number]; corners: [number, number, number][] }[] = [
   { normal: [0, 0, 1], corners: [[-1, 0, 1], [1, 0, 1], [1, 1, 1], [-1, 1, 1]] },
   { normal: [0, 0, -1], corners: [[1, 0, -1], [-1, 0, -1], [-1, 1, -1], [1, 1, -1]] },

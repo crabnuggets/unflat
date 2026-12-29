@@ -63,7 +63,10 @@ describe('place', () => {
     const table = spot('table', 'bedside-oak-drawer', [3000, 2000])
     const lamp = spot('lamp', 'lamp-table', [3100, 2000], { on: 'table' })
     const moved = place(designOf(table, lamp), 'table', { position: [1000, 1000], rotation: 90 })
-    expect(moved.spots.map((s) => [s.position, s.rotation])).toEqual([[[1000, 1000], 90], [[1000, 1100], 90]])
+    expect(moved.spots.map((s) => [s.position, s.rotation])).toEqual([
+      [[1000, 1000], 90],
+      [[1000, 1100], 90],
+    ])
   })
 })
 

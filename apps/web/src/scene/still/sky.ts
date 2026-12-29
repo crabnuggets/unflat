@@ -38,7 +38,10 @@ export function skyAt(flat: Flat, minutes: number): Sky {
   const [bearing, up] = [((azimuth - planUpBearing) * Math.PI) / 180, (elevation * Math.PI) / 180]
   const way = new Vector3(Math.sin(bearing) * Math.cos(up), Math.sin(up), -Math.cos(bearing) * Math.cos(up))
 
-  const after = Math.max(1, SKIES.findIndex((s) => s.at > elevation))
+  const after = Math.max(
+    1,
+    SKIES.findIndex((s) => s.at > elevation),
+  )
   const [a, b] = elevation >= SKIES.at(-1)!.at ? [SKIES.at(-1)!, SKIES.at(-1)!] : [SKIES[after - 1]!, SKIES[after]!]
   const t = a === b ? 0 : Math.max(0, (elevation - a.at) / (b.at - a.at))
   const mixed = (key: 'zenith' | 'horizon' | 'glow') => lerp(a[key], b[key], t)
@@ -52,5 +55,13 @@ export function skyAt(flat: Flat, minutes: number): Sky {
   const ground = [0.2, 0.2, 0.19].map((c, i) => (c / Math.PI) * (sun[i]! * lit + horizon[i]! * 2.2)) as Rgb
   // Sunlit and skylit walls differ more in colour than anyone notices in a room, so by day they are brought closer.
   const calm = (c: Rgb) => c.map((x) => x + (brightness(c) - x) * 0.4 * Math.min(1, Math.max(0, elevation / 10))) as Rgb
-  return { way, sun: calm(sun), zenith: calm(mixed('zenith')), horizon: calm(horizon), ground, glow: calm(mixed('glow')), height: elevation }
+  return {
+    way,
+    sun: calm(sun),
+    zenith: calm(mixed('zenith')),
+    horizon: calm(horizon),
+    ground,
+    glow: calm(mixed('glow')),
+    height: elevation,
+  }
 }

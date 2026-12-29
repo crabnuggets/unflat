@@ -62,7 +62,11 @@ function describeWall(wall: Wall, imported: Flat, design: Design) {
     rooms: [...new Set(beside)].filter((r) => r !== undefined),
     ...(typeof found === 'string'
       ? { staysStraight: found }
-      : { most: found.most, bend: by && { into: found.rooms[by > 0 ? 0 : 1], by: Math.abs(by) }, problem: shapeOf(imported, design).refused.get(wall.id) }),
+      : {
+          most: found.most,
+          bend: by && { into: found.rooms[by > 0 ? 0 : 1], by: Math.abs(by) },
+          problem: shapeOf(imported, design).refused.get(wall.id),
+        }),
   }
 }
 
@@ -112,8 +116,16 @@ export function describeEdit(before: Design, after: Design, imported: Flat, item
   const [was, now] = [shaped(imported, before), shaped(imported, after)]
   const old = new Map(before.spots.map((s) => [s.id, s]))
   const kept = new Set(after.spots.map((s) => s.id))
-  const texts = (spot: Spot, flat: Flat, design: Design) => problems(spot, flat, design, items).map((p) => p.text).join()
-  const covers = (room: string, flat: Flat, design: Design) => coveProblems(flat, design, flat.rooms.find((r) => r.id === room)!)
+  const texts = (spot: Spot, flat: Flat, design: Design) =>
+    problems(spot, flat, design, items)
+      .map((p) => p.text)
+      .join()
+  const covers = (room: string, flat: Flat, design: Design) =>
+    coveProblems(
+      flat,
+      design,
+      flat.rooms.find((r) => r.id === room)!,
+    )
   return {
     changed: after.spots
       .filter((s) => old.get(s.id) !== s || texts(s, now, after) !== texts(s, was, before))
@@ -139,7 +151,12 @@ export function describeComment(comment: Comment, design: Design, imported: Flat
     state,
     replies,
     on: on.kind,
-    ...(on.kind === 'spot' && { spot: on.spot, part: on.part, item: on.item, itemNow: spot && spot.selected !== on.item ? spot.selected : undefined }),
+    ...(on.kind === 'spot' && {
+      spot: on.spot,
+      part: on.part,
+      item: on.item,
+      itemNow: spot && spot.selected !== on.item ? spot.selected : undefined,
+    }),
     ...(on.kind === 'wall' && { wall: on.wall }),
     ...(opening && { opening: describeOpening(flat, opening) }),
     gone: gone || undefined,

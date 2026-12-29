@@ -28,15 +28,11 @@ export function SpotList() {
     <section className="spots">
       <header>
         <h2>{room ? room.name : flat.name}</h2>
-        <p>
-          {room ? `${(area(room.polygon) / 1e6).toFixed(1)} m²` : `${total.toFixed(0)} m² of clear floor`}
-        </p>
+        <p>{room ? `${(area(room.polygon) / 1e6).toFixed(1)} m²` : `${total.toFixed(0)} m² of clear floor`}</p>
       </header>
       {!room && (
         <p className="hint">
-          {shown.length > 0
-            ? 'These pieces do not fit where they stand:'
-            : 'Choose a room on the plan, or click any piece of furniture.'}
+          {shown.length > 0 ? 'These pieces do not fit where they stand:' : 'Choose a room on the plan, or click any piece of furniture.'}
         </p>
       )}
       <ul>

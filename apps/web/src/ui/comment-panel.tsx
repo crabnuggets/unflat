@@ -67,7 +67,7 @@ function Write(props: { label: string; send: string; start?: string; focus?: boo
         placeholder={label}
         value={text}
         maxLength={4000}
-        // biome-ignore lint/a11y/noAutofocus: the user has just asked to write.
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- The user has just asked to write.
         autoFocus={focus}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {

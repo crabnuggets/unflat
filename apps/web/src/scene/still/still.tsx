@@ -25,7 +25,7 @@ function signature(pieces: Seen[]) {
   pieces.forEach((p, i) => {
     const m = p.matrix.elements
     const at = (i % 97) + 1
-    sum += at * (m[0]! + m[2]! * 3 + m[12]! * 5 + m[13]! * 7 + m[14]! * 11 + p.mesh.geometry.id * 0.013)
+    sum += at * (m[0] + m[2] * 3 + m[12] * 5 + m[13] * 7 + m[14] * 11 + p.mesh.geometry.id * 0.013)
     for (const material of p.materials) sum += at * material.id * 0.0171
   })
   return sum
@@ -64,7 +64,21 @@ export function Still({ flat, design, minutes }: { flat: Flat; design: Design; m
     let gone = false
     void Tracer.create(canvas).then((tracer) => {
       if (gone) return tracer?.dispose()
-      if (tracer) state.current = { tracer, canvas, since: performance.now(), view: '', model: null, failed: false, turn: 0, checked: 0, loading: false, exposure: 0, balance: [1, 1, 1], release: null }
+      if (tracer)
+        state.current = {
+          tracer,
+          canvas,
+          since: performance.now(),
+          view: '',
+          model: null,
+          failed: false,
+          turn: 0,
+          checked: 0,
+          loading: false,
+          exposure: 0,
+          balance: [1, 1, 1],
+          release: null,
+        }
     })
     return () => {
       gone = true
@@ -155,7 +169,12 @@ export function Still({ flat, design, minutes }: { flat: Flat; design: Design; m
     const shrink = Math.min(1, Math.sqrt(MOST_PIXELS / (width * height)))
     ;[width, height] = [Math.round(width * shrink), Math.round(height * shrink)]
     s.tracer.setEye(
-      { at: lens.getWorldPosition(new Vector3()), ahead: back.negate(), right: right.multiplyScalar((tall * width) / height), up: up.multiplyScalar(tall) },
+      {
+        at: lens.getWorldPosition(new Vector3()),
+        ahead: back.negate(),
+        right: right.multiplyScalar((tall * width) / height),
+        up: up.multiplyScalar(tall),
+      },
       width,
       height,
     )

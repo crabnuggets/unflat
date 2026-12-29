@@ -63,7 +63,19 @@ describe('the size of a cove', () => {
   it('has a limit that leaves the sides of a narrow room apart', () => {
     const narrow = Flat.parse({
       ...sampleFlat,
-      rooms: sampleFlat.rooms.map((r) => (r.id === 'bath' ? { ...r, polygon: [[6100, 3500], [9500, 3500], [9500, 4300], [6100, 4300]] } : r)),
+      rooms: sampleFlat.rooms.map((r) =>
+        r.id === 'bath'
+          ? {
+              ...r,
+              polygon: [
+                [6100, 3500],
+                [9500, 3500],
+                [9500, 4300],
+                [6100, 4300],
+              ],
+            }
+          : r,
+      ),
       walls: [...sampleFlat.walls, { id: 'bath-south', start: [6100, 4350], end: [9500, 4350], thickness: 100 }],
     })
     expect(largestCove(narrow, roomOf(narrow, 'bath'))).toBeLessThanOrEqual(400)
@@ -78,13 +90,18 @@ describe('the size of a cove', () => {
   })
 
   it('says how much of a window it covers', () => {
-    expect(coveProblems(flat, curveDesign, roomOf(flat, 'living'))).toEqual(['Covers the top 100 mm of a window. Up to 200 mm stays clear of it'])
+    expect(coveProblems(flat, curveDesign, roomOf(flat, 'living'))).toEqual([
+      'Covers the top 100 mm of a window. Up to 200 mm stays clear of it',
+    ])
     expect(coveProblems(flat, curveDesign, roomOf(flat, 'bedroom'))).toEqual([])
   })
 })
 
 describe('furniture under a cove', () => {
-  const tall = new Map([...items, ['tall', { ...items.get('vanity-oak-600')!, id: 'tall', size: [600, 600, 2500] as [number, number, number] }]])
+  const tall = new Map([
+    ...items,
+    ['tall', { ...items.get('vanity-oak-600')!, id: 'tall', size: [600, 600, 2500] as [number, number, number] }],
+  ])
   const cabinet = { ...spot('tall', 'vanity-oak-600', [4000, 300]), candidates: ['tall'], selected: 'tall' }
   const textsAt = (y: number) => problems({ ...cabinet, position: [4000, y] }, flat, { ...curveDesign, spots: [] }, tall).map((p) => p.text)
 

@@ -60,7 +60,7 @@ export function wallAxes(wall: Wall, u = 0) {
   const along: Point = [dx / chord, dy / chord]
   if (!wall.bend) return { length: chord, along, toA: [along[1], -along[0]] as Point }
   const { radius, sweep, towards } = circleOf(wall)
-  const turned = turn(along, (((u / radius - sweep / 2) * towards * 180) / Math.PI))
+  const turned = turn(along, ((u / radius - sweep / 2) * towards * 180) / Math.PI)
   return { length: radius * sweep, along: turned, toA: [turned[1], -turned[0]] as Point }
 }
 

@@ -19,7 +19,14 @@ const beside = (flat: Flat, wall: Wall, u: number, side: 'a' | 'b') =>
   roomAt(flat, onWall(wall, u, SIDES[side] * (wall.thickness / 2 + 60)))?.id ?? null
 
 /** Ties a clicked point to what is there. Returns null if that has gone since. */
-export function pinTo(clicked: Clicked, at: Place, from: Place, flat: Flat, design: Design, items: Items): Pick<Comment, 'on' | 'room' | 'point'> | null {
+export function pinTo(
+  clicked: Clicked,
+  at: Place,
+  from: Place,
+  flat: Flat,
+  design: Design,
+  items: Items,
+): Pick<Comment, 'on' | 'room' | 'point'> | null {
   const point = at.map(Math.round) as Place
   if (clicked.kind === 'spot') {
     const spot = design.spots.find((s) => s.id === clicked.spot)
@@ -55,7 +62,12 @@ function within(item: Item, [x, y, z]: Place): Place {
 }
 
 /** Where a comment's pin is now. `gone` means that the piece it was on has been removed. */
-export function pinOf({ on, room, point }: Pick<Comment, 'on' | 'room' | 'point'>, flat: Flat, design: Design, items: Items): { point: Place; room: string | null; gone: boolean } {
+export function pinOf(
+  { on, room, point }: Pick<Comment, 'on' | 'room' | 'point'>,
+  flat: Flat,
+  design: Design,
+  items: Items,
+): { point: Place; room: string | null; gone: boolean } {
   const still = { point, room, gone: false }
   if (on.kind === 'spot') {
     const spot = design.spots.find((s) => s.id === on.spot)

@@ -35,7 +35,9 @@ beforeEach(async () => {
   storage.saveFlat(sampleFlat)
   storage.saveDesign({ ...sampleDesign, id: 'one', name: 'One' }, 0)
   storage.saveDesign({ ...sampleDesign, id: 'two', name: 'Two' }, 0)
-  vi.mocked(api.home).mockImplementation(() => reply(() => ({ flats: storage.flats(), designs: storage.designs(), items: storage.items() })))
+  vi.mocked(api.home).mockImplementation(() =>
+    reply(() => ({ flats: storage.flats(), designs: storage.designs(), items: storage.items() })),
+  )
   vi.mocked(api.open).mockImplementation(async () => storage.designs())
   vi.mocked(api.comments).mockImplementation((id) => reply(() => storage.comments(id)))
   vi.mocked(api.addComment).mockImplementation((id, comment) =>
@@ -114,6 +116,7 @@ it('lists designs under their current names', async () => {
   await store.deleteDesign('two')
   const { undo } = get().notice!
   store.renameDesign('Newer')
+  // oxlint-disable-next-line typescript/await-thenable -- Its type hides that undoing a deletion takes time.
   await undo!()
   expect(names()).toEqual(['Newer', 'Two'])
 })
@@ -162,7 +165,13 @@ it('frames a room for a picture without marking the design as the one on screen'
 })
 
 describe('comments', () => {
-  const draft: Draft = { on: { kind: 'floor' }, room: 'living', point: [1000, 1000, 0], from: [3000, 3000, 1600], picture: 'data:image/webp;base64,UklGRg==' }
+  const draft: Draft = {
+    on: { kind: 'floor' },
+    room: 'living',
+    point: [1000, 1000, 0],
+    from: [3000, 3000, 1600],
+    picture: 'data:image/webp;base64,UklGRg==',
+  }
 
   it('shows a new comment, though an older list arrives after it', async () => {
     store.useStore.setState({ commenting: draft })

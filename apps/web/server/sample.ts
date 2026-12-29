@@ -23,6 +23,7 @@ export const sampleFlat = Flat.parse({
     { id: 'bath-door', wall: 'middle', kind: 'folding-door', at: 4350, width: 800, height: 2100, sill: 0, swing: 'a' },
     { id: 'bath-window', wall: 'east', kind: 'window', at: 4350, width: 600, height: 600, sill: 1500 },
   ],
+  // oxfmt-ignore
   rooms: [
     { id: 'living', name: 'Living and dining', kind: 'living', polygon: [[0, 0], [6000, 0], [6000, 5200], [0, 5200]] },
     { id: 'bedroom', name: 'Bedroom', kind: 'bedroom', polygon: [[6100, 0], [9500, 0], [9500, 3400], [6100, 3400]] },

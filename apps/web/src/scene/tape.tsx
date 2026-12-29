@@ -67,7 +67,15 @@ function Strips({ spot, item, faint }: { spot: Spot; item: Item; faint: boolean 
       )}
       {/* The same strips again, showing through the furniture that covers them. */}
       <mesh geometry={geometry} raycast={() => null} renderOrder={10} userData={{ backdrop: true }}>
-        <meshBasicMaterial color={TAPE} side={DoubleSide} toneMapped={false} transparent opacity={0.45} depthTest={false} depthWrite={false} />
+        <meshBasicMaterial
+          color={TAPE}
+          side={DoubleSide}
+          toneMapped={false}
+          transparent
+          opacity={0.45}
+          depthTest={false}
+          depthWrite={false}
+        />
       </mesh>
     </>
   )

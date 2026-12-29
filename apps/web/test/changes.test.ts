@@ -8,7 +8,13 @@ import { curveDesign, curveFlat, designOf, items, sampleFlat, spot } from './fix
 const table = spot('table', 'dining-oak-rect', [2700, 4100])
 const lamp = spot('lamp', 'lamp-table', [2700, 4100], { on: 'table' })
 const design = designOf(table, lamp)
-const change = (...changes: unknown[]) => applyChanges(design, sampleFlat, items, changes.map((c) => Change.parse(c)))
+const change = (...changes: unknown[]) =>
+  applyChanges(
+    design,
+    sampleFlat,
+    items,
+    changes.map((c) => Change.parse(c)),
+  )
 
 it('builds on earlier changes in the same list', () => {
   const { spots } = change(
@@ -57,7 +63,13 @@ describe('curves', () => {
   const bulge = spot('bulge', 'shelf-wall', [6500, 3800], { rotation: 90, elevation: 1400 })
   const cabinet = spot('cabinet', 'vanity-oak-600', [5700, 5000])
   const start: Design = { ...curveDesign, coves: {}, bends: {}, corners: [], spots: [shelf, bulge, cabinet] }
-  const curve = (design: Design, ...changes: unknown[]) => applyChanges(design, curveFlat, items, changes.map((c) => Change.parse(c)))
+  const curve = (design: Design, ...changes: unknown[]) =>
+    applyChanges(
+      design,
+      curveFlat,
+      items,
+      changes.map((c) => Change.parse(c)),
+    )
   const bend = (into: string, by: number) => ({ do: 'bend', wall: 'kitchen-west', into, by })
   const corner = (radius: number) => ({ do: 'corner', room: 'living', at: [5000, 3100], radius })
 
@@ -95,14 +107,42 @@ describe('curves', () => {
   it('leave what hangs on a rounded corner there when that corner is made square and another is not', () => {
     const flat = structuredClone(curveFlat)
     const wall = { thickness: 100, structural: false }
-    flat.walls = [...flat.walls.slice(0, 5), { id: 'bed-south', start: [5100, 3050], end: [7900, 3050], ...wall }, { id: 'bed-east', start: [7950, 0], end: [7950, 3100], ...wall }]
+    flat.walls = [
+      ...flat.walls.slice(0, 5),
+      { id: 'bed-south', start: [5100, 3050], end: [7900, 3050], ...wall },
+      { id: 'bed-east', start: [7950, 0], end: [7950, 3100], ...wall },
+    ]
     flat.openings = flat.openings.slice(0, 1)
     flat.rooms = [
-      { ...flat.rooms[0]!, polygon: [[0, 0], [5000, 0], [5000, 3100], [8000, 3100], [8000, 0], [9000, 0], [9000, 6000], [0, 6000]] },
-      { ...flat.rooms[1]!, polygon: [[5100, 0], [7900, 0], [7900, 3000], [5100, 3000]] },
+      {
+        ...flat.rooms[0]!,
+        polygon: [
+          [0, 0],
+          [5000, 0],
+          [5000, 3100],
+          [8000, 3100],
+          [8000, 0],
+          [9000, 0],
+          [9000, 6000],
+          [0, 6000],
+        ],
+      },
+      {
+        ...flat.rooms[1]!,
+        polygon: [
+          [5100, 0],
+          [7900, 0],
+          [7900, 3000],
+          [5100, 3000],
+        ],
+      },
     ]
     const at = (x: number, radius: number) => Change.parse({ do: 'corner', room: 'living', at: [x, 3100], radius })
-    const both = applyChanges({ ...start, spots: [shelf] }, flat, items, [at(5000, 1500), at(8000, 1000), Change.parse({ do: 'move', spot: 'shelf', position: [5440, 2660] })])
+    const both = applyChanges({ ...start, spots: [shelf] }, flat, items, [
+      at(5000, 1500),
+      at(8000, 1000),
+      Change.parse({ do: 'move', spot: 'shelf', position: [5440, 2660] }),
+    ])
     const next = applyChanges(both, flat, items, [at(5000, 0)])
     expect(next.spots[0]!.position[0]).toBeLessThan(6000)
   })

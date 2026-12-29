@@ -35,7 +35,11 @@ export function loadData(storage: Storage, dir: string, path: string, replace: b
   const files = statSync(path).isDirectory()
     ? KINDS.map((kind) => join(path, kind))
         .filter((folder) => existsSync(folder))
-        .flatMap((folder) => readdirSync(folder).filter((f) => f.endsWith('.json')).map((f) => join(folder, f)))
+        .flatMap((folder) =>
+          readdirSync(folder)
+            .filter((f) => f.endsWith('.json'))
+            .map((f) => join(folder, f)),
+        )
     : [path]
   if (files.length === 0) throw new Error(`No flats or designs in ${path}`)
   // Everything is read and checked before anything is written, so a refused load changes nothing.
@@ -48,8 +52,7 @@ export function loadData(storage: Storage, dir: string, path: string, replace: b
     if ('replies' in things[i]! && existsSync(picture)) cpSync(picture, join(storage.pictures, basename(picture)))
   }
   // Pictures already here are kept.
-  if (existsSync(join(path, MOOD_BOARDS)))
-    cpSync(join(path, MOOD_BOARDS), join(dir, MOOD_BOARDS), { recursive: true, force: false })
+  if (existsSync(join(path, MOOD_BOARDS))) cpSync(join(path, MOOD_BOARDS), join(dir, MOOD_BOARDS), { recursive: true, force: false })
   return done
 }
 

@@ -47,7 +47,10 @@ describe('items', () => {
   it('lists the rest when one file cannot be read', () => {
     const storage = temporaryStorage()
     storage.addItem(items.get('wc-white')!, new Uint8Array(4))
-    for (const [name, text] of [['broken', '{'], ['wrong', '{}']] as const) {
+    for (const [name, text] of [
+      ['broken', '{'],
+      ['wrong', '{}'],
+    ] as const) {
       writeFileSync(join(storage.models, `${name}.json`), text)
       writeFileSync(join(storage.models, `${name}.glb`), '')
     }

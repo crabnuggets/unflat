@@ -194,8 +194,13 @@ A piece that does not fit is still placed. The reply has each spot that changed 
   server.registerTool(
     'reply_to_comment',
     {
-      description: 'Reply on a comment. The user sees it on the pin. Set "done" once the design has what the comment asks for. Leave it out to ask a question, or to say why it cannot be done.',
-      inputSchema: z.object({ comment: Comment.shape.id.describe('A comment ID from list_comments'), text: CommentText, done: z.boolean().optional() }),
+      description:
+        'Reply on a comment. The user sees it on the pin. Set "done" once the design has what the comment asks for. Leave it out to ask a question, or to say why it cannot be done.',
+      inputSchema: z.object({
+        comment: Comment.shape.id.describe('A comment ID from list_comments'),
+        text: CommentText,
+        done: z.boolean().optional(),
+      }),
       annotations: adds,
     },
     ({ comment: id, text, done }) => {

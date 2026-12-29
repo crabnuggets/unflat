@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 140,
+  "semi": false,
+  "singleQuote": true,
+  "sortPackageJson": false,
+  // Padding the tables in Markdown would change every row whenever one cell grows.
+  "ignorePatterns": ["pnpm-lock.yaml", "*.md"],
+  "overrides": [{ "files": ["*.css"], "options": { "singleQuote": false } }]
+}
