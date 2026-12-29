@@ -10,6 +10,7 @@ export function openStorage() {
     storage.saveFlat(sampleFlat)
     if (storage.designs().length === 0) storage.saveDesign(sampleDesign, 0)
   }
-  console.log(`Using data in ${dir}`)
+  // Not stdout, which the MCP server uses for its messages.
+  console.error(`Using data in ${dir}`)
   return storage
 }

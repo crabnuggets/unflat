@@ -36,10 +36,13 @@ export function Annotations() {
     const item = spot && itemOf(spot, items)
     if (!spot || !item || looking || comparing) return []
     const y = item.mount === 'floor' ? metres(baseHeight(spot, design, items)) + 0.02 : metres(baseHeight(spot, design, items))
-    return clearances(spot, flat, design, items).map(({ from, to, distance }) => ({
-      ends: [from, to].map((p) => new Vector3(metres(p[0]), y, metres(p[1]))) as [Vector3, Vector3],
-      text: `${Math.round(distance)}`,
-    }))
+    // A side that all but touches something has no room for a line.
+    return clearances(spot, flat, design, items)
+      .filter((c) => c.distance > 15)
+      .map(({ from, to, distance }) => ({
+        ends: [from, to].map((p) => new Vector3(metres(p[0]), y, metres(p[1]))) as [Vector3, Vector3],
+        text: `${Math.round(distance)}`,
+      }))
   }, [selection, design, flat, items, looking, comparing])
 
   const names = useMemo(

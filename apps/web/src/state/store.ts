@@ -1,6 +1,7 @@
 import { create } from 'zustand'
+import * as changes from '../model/changes.ts'
 import { roomiest } from '../model/geometry.ts'
-import { itemOf, type Items, normal, place, roomOf, standingOn } from '../model/layout.ts'
+import { itemOf, type Items, normal, place, roomOf } from '../model/layout.ts'
 import type { Design, DesignSummary, Flat, Item, NewItem, Point, RoomFinish, Spot } from '../model/schema.ts'
 import { standingPlace } from '../model/standing.ts'
 import { api, SaveConflict } from './api.ts'
@@ -88,6 +89,7 @@ export async function load() {
     const { design, version } = await api.design(first.id)
     const items = new Map(home.items.map((i) => [i.id, i]))
     set({ status: 'ready', flat, items, design, version, designs: home.designs.filter((d) => d.flat === flat.id) })
+    void refresh()
   } catch (error) {
     set({ status: 'failed', failure: (error as Error).message })
   }
@@ -136,22 +138,85 @@ window.addEventListener('pagehide', () => {
   if (design && saving === 'waiting') void api.save(design, version, true).catch(() => {})
 })
 
+/** Loads a design, and the furniture too if the design has a piece that was added after this page opened. */
+async function fetchDesign(id: string) {
+  const loaded = await api.design(id)
+  const { items } = get()
+  if (loaded.design.spots.some((s) => [s.selected, ...s.candidates].some((c) => !items.has(c)))) {
+    const home = await api.home()
+    set({ items: new Map([...get().items, ...home.items.map((i) => [i.id, i] as const)]) })
+  }
+  return loaded
+}
+
 /** Loads the newest saved version, dropping the changes that could not be saved. */
 export async function reload() {
-  const id = get().design!.id
-  const { design, version } = await api.design(id)
+  const { design, version } = await fetchDesign(get().design!.id)
   show(design, version)
 }
 
 /** The list of designs, with this one under its current name. */
-const listed = ({ id, name }: Design) => get().designs.map((d) => (d.id === id ? { ...d, name } : d))
+const listed = ({ id, name }: Design, designs = get().designs) => designs.map((d) => (d.id === id ? { ...d, name } : d))
+
+/** What the side panel is about, unless that is a spot this design does not have. */
+function panelIn(design: Design) {
+  const { selection, adding } = get()
+  const lacks = (id: string) => !design.spots.some((s) => s.id === id)
+  return {
+    selection: selection?.kind === 'spot' && lacks(selection.id) ? null : selection,
+    adding: adding && 'spot' in adding && lacks(adding.spot) ? null : adding,
+  }
+}
+
+/** The notice, unless its Undo is for the last change. That is about to be another one. */
+const noticeKept = () => (get().notice?.undo === undo ? null : get().notice)
 
 function show(design: Design, version: number) {
   localStorage.setItem(LAST, design.id)
-  const { selection } = get()
-  const kept = selection?.kind === 'room' || design.spots.some((s) => s.id === selection?.id)
   const designs = listed(design)
-  set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, selection: kept ? selection : null })
+  set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, notice: noticeKept(), ...panelIn(design) })
+  void refresh()
+}
+
+/**
+ * Tells the server which design is on screen, and takes in what was saved outside this window, such as by
+ * Claude. Changes that are not saved yet are never replaced: saving them reports the conflict.
+ */
+export async function refresh() {
+  const id = get().design?.id
+  if (!id) return
+  try {
+    const designs = (await api.open(id)).filter((d) => d.flat === get().flat?.id)
+    const { design, version } = get()
+    const newest = designs.find((d) => d.id === id)?.version ?? 0
+    // Another design was opened meanwhile, or this one was saved.
+    if (design?.id !== id || newest < version) return
+    const list = listed(design, designs)
+    if (JSON.stringify(list) !== JSON.stringify(get().designs)) set({ designs: list })
+    if (newest === version || !settled(id)) return
+    const loaded = await fetchDesign(id)
+    if (settled(id) && loaded.version > get().version) takeIn(loaded.design, loaded.version)
+  } catch {
+    // The next refresh tries again.
+  }
+}
+
+const settled = (id: string) => get().design?.id === id && get().saving === 'saved' && !get().dragged
+
+/** Shows a newer version of the open design. Undo goes back to the one before it. */
+function takeIn(design: Design, version: number) {
+  const { design: before, past } = get()
+  lastMerge = { key: '', at: 0 }
+  set({
+    design,
+    version,
+    designs: listed(design),
+    past: [...past, before!].slice(-HISTORY),
+    future: [],
+    trying: null,
+    ...panelIn(design),
+    notice: { text: 'Updated with a change made outside this window', undo },
+  })
 }
 
 // Editing
@@ -167,7 +232,7 @@ export function edit(change: (design: Design) => Design, merge = '') {
   if (next === design) return
   const joins = merge !== '' && merge === lastMerge.key && Date.now() - lastMerge.at < 1200
   lastMerge = { key: merge, at: Date.now() }
-  set({ design: next, past: joins ? past : [...past, design].slice(-HISTORY), future: [], trying: null })
+  set({ design: next, past: joins ? past : [...past, design].slice(-HISTORY), future: [], trying: null, notice: noticeKept() })
   saveSoon()
 }
 
@@ -175,16 +240,15 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   const state = get()
   const target = state[from].at(-1)
   if (!target || !state.design) return
-  const selection = state.selection
-  const gone = selection?.kind === 'spot' && !target.spots.some((s) => s.id === selection.id)
   lastMerge = { key: '', at: 0 }
   set({
     design: target,
     designs: listed(target),
     [from]: state[from].slice(0, -1),
     [to]: [...state[to], state.design],
-    selection: gone ? null : selection,
     trying: null,
+    notice: noticeKept(),
+    ...panelIn(target),
   })
   saveSoon()
 }
@@ -192,7 +256,7 @@ export const undo = () => travel('past', 'future')
 export const redo = () => travel('future', 'past')
 
 export function changeSpot(id: string, change: Partial<Spot>, merge = '') {
-  edit((d) => ({ ...d, spots: d.spots.map((s) => (s.id === id ? { ...s, ...change } : s)) }), merge)
+  edit((d) => changes.changeSpot(d, id, (s) => ({ ...s, ...change })), merge)
 }
 
 export function moveSpot(id: string, to: Pick<Spot, 'position' | 'rotation'>, merge = '') {
@@ -207,43 +271,29 @@ export function rotateSpot(id: string, by: number) {
 export function choose(id: string, item: string) {
   const spot = get().design?.spots.find((s) => s.id === id)
   if (!spot || spot.selected === item) return set({ trying: null })
-  const candidates = spot.candidates.includes(item) ? spot.candidates : [...spot.candidates, item]
-  changeSpot(id, { selected: item, candidates })
+  changeSpot(id, changes.choose(spot, item))
 }
 
 export function dropCandidate(id: string, item: string) {
   const spot = get().design?.spots.find((s) => s.id === id)
-  if (!spot || spot.candidates.length === 1) return
-  const candidates = spot.candidates.filter((c) => c !== item)
-  changeSpot(id, { candidates, selected: spot.selected === item ? candidates[0]! : spot.selected })
+  if (spot && spot.candidates.length > 1) changeSpot(id, changes.withdraw(spot, item))
 }
 
 export function paint(id: string, part: string, finish: string) {
   const { design, items } = get()
   const spot = design?.spots.find((s) => s.id === id)
-  if (!spot) return
-  const own = { ...spot.finishes[spot.selected], [part]: finish }
-  if (itemOf(spot, items)?.slots[part] === finish) delete own[part]
-  changeSpot(id, { finishes: { ...spot.finishes, [spot.selected]: own } })
+  if (spot) changeSpot(id, changes.paint(spot, items, part, finish))
 }
 
 export function finishRoom(id: string, change: Partial<RoomFinish>) {
   edit((d) => ({ ...d, rooms: { ...d.rooms, [id]: { ...d.rooms[id]!, ...change } } }))
 }
 
-const freeId = (wanted: string, taken: Iterable<string>) => {
-  const used = new Set(taken)
-  let id = wanted
-  for (let n = 2; used.has(id); n++) id = `${wanted}-${n}`
-  return id
-}
-
 export function removeSpot(id: string) {
   const { design } = get()
   const spot = design?.spots.find((s) => s.id === id)
   if (!design || !spot) return
-  const gone = new Set([id, ...standingOn(design, id).map((s) => s.id)])
-  edit((d) => ({ ...d, spots: d.spots.filter((s) => !gone.has(s.id)) }))
+  edit((d) => changes.removeSpot(d, id))
   set({ selection: null, notice: { text: `Removed ${spot.name}`, undo } })
 }
 
@@ -254,7 +304,7 @@ export function duplicateSpot(id: string) {
   if (!design || !spot || !item) return
   const copy: Spot = {
     ...spot,
-    id: freeId(spot.id, design.spots.map((s) => s.id)),
+    id: changes.freeId(spot.id, design.spots.map((s) => s.id)),
     position: [spot.position[0] + Math.min(item.size[0], 600), spot.position[1]],
   }
   edit((d) => ({ ...d, spots: [...d.spots, copy] }))
@@ -272,22 +322,9 @@ export function addSpot(item: Item, room: string) {
   const { design, flat } = get()
   const outline = flat?.rooms.find((r) => r.id === room)?.polygon
   if (!design || !outline) return
-  const kind = item.fits[0]!
-  const id = freeId(kind, design.spots.map((s) => s.id))
-  const spot: Spot = {
-    id,
-    name: item.name,
-    kind,
-    position: roomiest(outline),
-    rotation: 0,
-    elevation: item.mount === 'wall' ? Math.max(0, 1500 - Math.round(item.size[2] / 2)) : 0,
-    candidates: [item.id],
-    selected: item.id,
-    hidden: false,
-    finishes: {},
-  }
+  const spot = changes.newSpot(design, item, roomiest(outline))
   edit((d) => ({ ...d, spots: [...d.spots, spot] }))
-  select({ kind: 'spot', id })
+  select({ kind: 'spot', id: spot.id })
 }
 
 export async function addItem(input: NewItem) {
@@ -331,7 +368,7 @@ let opening = 0
 export async function openDesign(id: string) {
   const turn = ++opening
   if (get().design?.id === id) return
-  const { design, version } = await api.design(id)
+  const { design, version } = await fetchDesign(id)
   await flush()
   if (turn === opening && get().saving === 'saved') show(design, version)
 }
@@ -343,7 +380,9 @@ export async function duplicateDesign(name: string) {
   const copy: Design = { ...design, id: `${slug}-${Date.now().toString(36)}`, name }
   const { version } = await api.save(copy, 0)
   const { id, flat, summary } = copy
-  set({ designs: [...get().designs, { id, flat, name, summary, version, updatedAt: new Date().toISOString() }] })
+  // A refresh may have listed it already.
+  const others = get().designs.filter((d) => d.id !== id)
+  set({ designs: [...others, { id, flat, name, summary, version, updatedAt: new Date().toISOString() }] })
   // The copy holds every change, so it can be opened even if the original could not be saved.
   opening++
   await flush()
@@ -365,7 +404,7 @@ export async function deleteDesign(id: string) {
   await api.remove(id)
   const back = async () => {
     await api.restore(id)
-    set({ designs: get().designs.toSpliced(designs.indexOf(gone), 0, gone) })
+    set({ designs: get().designs.filter((d) => d.id !== id).toSpliced(designs.indexOf(gone), 0, gone) })
   }
   set({ designs: get().designs.filter((d) => d.id !== id), notice: { text: `Deleted ${gone.name}`, undo: back } })
 }

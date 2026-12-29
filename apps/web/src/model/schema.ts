@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { choicesFor } from './finishes.ts'
 
 // Lengths are millimetres and angles are degrees. Plan x runs right and plan y runs down the page.
 
@@ -91,7 +92,9 @@ export type Item = z.infer<typeof Item>
 export const NewItem = Item.pick({ name: true, category: true, size: true, fits: true, link: true, price: true }).extend({
   name: z.string().trim().min(1, 'Give it a name'),
   size: z.tuple([z.number().min(10).max(10_000), z.number().min(10).max(10_000), z.number().min(10).max(4000)]),
-  finish: z.string(),
+  // The first of these becomes the ID of its spot.
+  fits: z.array(Id).min(1),
+  finish: z.string().refine((finish) => choicesFor(finish).length > 0, 'Not a finish that furniture can have'),
 })
 export type NewItem = z.infer<typeof NewItem>
 

@@ -27,6 +27,12 @@ With no data it opens a made-up one-bedroom flat. The flat is empty until you [b
 - If you only know the size of a piece, add it by its width, depth and height. It shows as a plain box until it is modelled.
 - Your changes save as you make them. Copy a design to try something without losing the original.
 
+## Let Claude change a design
+
+Start [Claude Code](https://claude.com/claude-code) in this folder and allow the `unflat` server when it asks. It does not connect from a subfolder. Then ask for what you want, such as "move the sofa under the window" or "offer two more dining tables".
+
+Claude works on the design you have open. The app shows each change about a second after it is saved, and Undo takes it back. If the app is closed there is no undo, so ask Claude to make a copy first.
+
 ## Bring in your own flat
 
 Ask Claude Code to read your floor plan and write it as JSON, then import the file:

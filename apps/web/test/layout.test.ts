@@ -72,6 +72,6 @@ describe('clearances', () => {
     const sofa = spot('sofa', 'sofa-linen-oak', [1500, 465])
     const table = spot('table', 'coffee-oak-round', [1500, 1800])
     const distances = clearances(sofa, sampleFlat, designOf(sofa, table), items).map((c) => Math.round(c.distance))
-    expect(distances.sort((a, b) => a - b)).toEqual([400, 475, 3400])
+    expect(distances.sort((a, b) => a - b)).toEqual([5, 400, 475, 3400])
   })
 })

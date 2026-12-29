@@ -171,7 +171,11 @@ function doorName(flat: Flat, o: Opening) {
   return room ? `${room.name.toLowerCase()} door` : 'door'
 }
 
+/** As seen when facing the piece, in the order of the sides of its footprint. */
+const SIDES = ['back', 'right', 'front', 'left'] as const
+
 export interface Clearance {
+  side: (typeof SIDES)[number]
   from: Point
   to: Point
   distance: number
@@ -204,10 +208,10 @@ export function clearances(spot: Spot, flat: Flat, design: Design, items: Items)
       for (const other of around) {
         const distance = reach(from, out, other)
         if (distance === null || (best && distance > best.distance - 1)) continue
-        best = { from, to: plus(from, [out[0] * distance, out[1] * distance]), distance }
+        best = { side: SIDES[i]!, from, to: plus(from, [out[0] * distance, out[1] * distance]), distance }
       }
     }
-    return best && best.distance > 15 ? [best] : []
+    return best ? [best] : []
   })
 }
 

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Design } from '../src/model/schema.ts'
-import { sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
+import { items, sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { addEventListener() {}, setTimeout })
@@ -33,7 +33,8 @@ beforeEach(async () => {
   storage.saveFlat(sampleFlat)
   storage.saveDesign({ ...sampleDesign, id: 'one', name: 'One' }, 0)
   storage.saveDesign({ ...sampleDesign, id: 'two', name: 'Two' }, 0)
-  vi.mocked(api.home).mockImplementation(() => reply(() => ({ flats: storage.flats(), designs: storage.designs(), items: [] })))
+  vi.mocked(api.home).mockImplementation(() => reply(() => ({ flats: storage.flats(), designs: storage.designs(), items: storage.items() })))
+  vi.mocked(api.open).mockImplementation(async () => storage.designs())
   vi.mocked(api.design).mockImplementation((id) => reply(() => storage.design(id)))
   vi.mocked(api.remove).mockImplementation((id) => reply(() => storage.deleteDesign(id)))
   vi.mocked(api.restore).mockImplementation((id) => reply(() => storage.restoreDesign(id)))
@@ -106,4 +107,39 @@ it('lists designs under their current names', async () => {
   store.renameDesign('Newer')
   await undo!()
   expect(names()).toEqual(['Newer', 'Two'])
+})
+
+it('shows a change saved elsewhere, and can take it back', async () => {
+  storage.saveDesign({ ...storage.design('one').design, name: 'Theirs', spots: [] }, 1)
+  await store.refresh()
+  expect(get()).toMatchObject({ design: { name: 'Theirs', spots: [] }, version: 2, saving: 'saved' })
+  store.undo()
+  await store.flush()
+  expect(storage.design('one')).toMatchObject({ version: 3, design: { name: 'One' } })
+})
+
+it('stops offering to undo an outside change once the user makes their own', async () => {
+  storage.saveDesign({ ...storage.design('one').design, name: 'Theirs' }, 1)
+  await store.refresh()
+  expect(get().notice).not.toBeNull()
+  describeAs('mine')
+  expect(get().notice).toBeNull()
+})
+
+it('keeps a change made while a newer version was loading', async () => {
+  storage.saveDesign({ ...storage.design('one').design, name: 'Theirs' }, 1)
+  during = () => describeAs('mine')
+  await store.refresh()
+  expect(get().design).toMatchObject({ name: 'One', summary: 'mine' })
+  await store.flush()
+  expect(get().saving).toBe('conflict')
+})
+
+it('opens a design with furniture added since the page opened', async () => {
+  storage.addItem(items.get('shelf-wall')!, new Uint8Array(4))
+  const [first] = sampleDesign.spots
+  storage.saveDesign({ ...sampleDesign, id: 'two', spots: [{ ...first!, candidates: ['shelf-wall'], selected: 'shelf-wall' }] }, 1)
+  await store.openDesign('two')
+  expect(get().items.has('shelf-wall')).toBe(true)
+  expect(api.open).toHaveBeenLastCalledWith('two')
 })

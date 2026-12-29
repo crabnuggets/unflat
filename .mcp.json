@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "unflat": {
+      "command": "node",
+      "args": ["apps/web/server/mcp.ts"]
+    }
+  }
+}
