@@ -22,10 +22,10 @@ Keep photos and Blender files in `data/`, which is not in Git. A script may say 
 - **`fits`.** Reuse the word that similar items use, such as `sofa`. Otherwise it cannot be swapped with them.
 - **Finishes.** Colours come from the app, in [`finishes.ts`](../../../apps/web/src/model/finishes.ts), so models hold no textures. Add a new finish there and in `kit.py`, with the same colour and roughness in both.
 - **Parts.** Make a separate slot for each part someone may want in another finish, such as legs and seat. The app shows slot names to the user.
-- **Soft parts.** Make cushions and covers with `cover` in `furniture/_cloth.py`, which cuts, sews and fills them. A rounded box never looks like cloth, however it is bent. Give each one its own `seed`, and use `hide` for faces nobody sees, which saves the most space.
+- **Soft parts.** Make cushions and covers with `cover` in `furniture/_cloth.py`, which cuts, sews and fills them. A rounded box never looks like cloth, however it is bent. Give each one its own `seed`, and use `hide` for faces nobody sees, which saves the most space. A long cover creeps towards its open end as it settles, so hold both ends with `limits`. Firm, tight upholstery needs only `knead`.
 - **Wood.** Grain has to run along each part, and boards need end grain where they are cut. Bent and round parts need `follow` in `furniture/_forms.py`, or the grain runs in rings.
 - **Too perfect.** What gives a model away is evenness: identical cushions, straight hems, sharp edges. Vary what a hand would have made.
-- **Thin sheets.** The app only draws the front of a face. Give cloth and leaves a back with `both_sides` from `furniture/_forms.py`.
+- **Thin sheets.** The app only draws the front of a face. The realistic view draws both, so it hides a face turned the wrong way: look at the model in the plain view too. Give cloth and leaves a back with `both_sides` from `furniture/_forms.py`.
 - **Size.** The build stops if the piece is more than 3 mm off its locked size. Fix the shape, never the size. Aim for under 5 MB.
 
 ## Build it

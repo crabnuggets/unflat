@@ -680,6 +680,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var first_normal = vec3f(0.0);
   var first_depth = 1000.0;
   var seen_glass = false;
+  var mirrors = 0u;
   var guided = false;
   // A few paths go all the way and record what they find. The rest stop where that is already known.
   let learning = next2().x < scene.learn;
@@ -741,6 +742,14 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         guided = true;
         start = s.at + s.flat_normal * 1e-3;
       } else { start = s.at - s.flat_normal * 1e-3; }
+      continue;
+    }
+    if (straight && s.metal > 0.9 && s.rough < 0.05 && mirrors < 4u) {
+      // A mirror only turns the view, so what it shows keeps its colour and detail and is cleaned up as itself.
+      carry *= schlick(looks[s.look].color, max(dot(s.normal, -way), 0.0));
+      way = reflect(way, s.normal);
+      start = s.at + s.flat_normal * 2e-4;
+      mirrors++;
       continue;
     }
     if (!guided) {

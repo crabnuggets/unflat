@@ -4,10 +4,12 @@ import math
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Vector, noise
 
+from furniture._cloth import scatter
 from furniture._joinery import padded
-from kit import _object, _vec, apply_modifiers, box, cushion, mm, pillow, place
+from kit import _object, _vec, apply_modifiers, box, cushion, mm
 
 
 def _sheet(name, points, material):
@@ -83,20 +85,61 @@ def _relax(points, columns, rounds=5):
     return points
 
 
-def soft_pillow(name, size, at, material, lean=0, turn=0, cuts=16):
-    """A plump pillow with uneven stuffing. `at` is where the middle of its lower edge rests."""
-    obj = pillow(name, size, (0, 0, -size[2] / 2), material, cuts=cuts, sag=0.12)
-    seed = Vector((sum(map(ord, name)) * 0.37, 0, 0))
-    for v in obj.data.vertices:
-        u, w = v.co.x / mm(size[0] / 2), v.co.y / mm(size[1] / 2)
-        inside = max(0, 1 - u**4) * max(0, 1 - w**4)
-        v.co.z += mm(size[2]) * 0.16 * inside * noise.noise(v.co * 7 + seed)
-        # Stuffing drops, so the top edge dips in the middle.
-        v.co.y -= mm(size[1]) * 0.045 * max(0, w) * (1 - u * u)
-    reach = size[1] / 2
-    tilt = math.radians(lean)
-    rise = reach * math.sin(tilt) + size[2] * 0.42 * math.cos(tilt)
-    return place(obj, (at[0], at[1] + reach * math.cos(tilt), at[2] + rise), (lean, 0, turn))
+def _rumple(rows, reach, seed, billow, crease, across, raised=0):
+    """Double the grid of a settled cloth and give it what the solver's coarse one cannot: loft and creases.
+
+    `billow` is how far the filling pushes it about in mm, over patches `across` mm wide, and `crease` how
+    deep the creases are. `raised` lifts it clear of what it lies on. It stays within `reach`, as in `_settle`.
+    """
+    grid = np.array([[tuple(p) for p in row] for row in rows])
+    for axis in (0, 1):
+        g = np.moveaxis(grid, axis, 0)
+        before, after = np.concatenate([g[:1], g[:-2]]), np.concatenate([g[2:], g[-1:]])
+        between = (g[:-1] + g[1:]) * 0.5625 - (before + after) * 0.0625
+        out = np.empty((len(g) * 2 - 1, *g.shape[1:]))
+        out[::2], out[1::2] = g, between
+        grid = np.moveaxis(out, 0, axis)
+
+    def around(a):
+        wide = np.pad(a, ((1, 1), (1, 1), (0, 0)), "edge")
+        return (wide[:-2, 1:-1] + wide[2:, 1:-1] + wide[1:-1, :-2] + wide[1:-1, 2:]) / 4
+
+    def facing():
+        normal = np.cross(np.gradient(grid, axis=1), np.gradient(grid, axis=0))
+        return normal / np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-9)
+
+    # A duvet cannot fold tighter than it is thick. At the foot the solver's corners do, and the two sides would cross.
+    for _ in range(40):
+        pull = around(grid) - grid
+        tight = np.clip(((pull * facing()).sum(axis=2) - 0.7) / 1.5, 0, 0.8) * (grid[..., 1] < reach[1] + 400)
+        grid += pull * tight[..., None]
+    normal = facing()
+    # Measured along the cloth, so a crease runs over an edge as it would.
+    along = np.cumsum(np.linalg.norm(np.diff(grid, axis=0, prepend=grid[:1]), axis=2), axis=0)
+    side = np.cumsum(np.linalg.norm(np.diff(grid, axis=1, prepend=grid[:, :1]), axis=2), axis=1)
+    drift = Vector((seed * 7.3, seed * 3.1, seed))
+    made = []
+    for r in range(grid.shape[0]):
+        row = []
+        for c in range(grid.shape[1]):
+            at = Vector((side[r, c], along[r, c], 0))
+            bend = noise.noise_vector(at * 0.004 + drift) * 90
+            lift = raised + billow * (noise.noise(at / across + drift) + 0.45 * noise.noise(at * 2.3 / across + drift))
+            # Creases are ridges that start and stop, some long and some short.
+            for scale, share in ((0.0042, 1.0), (0.0085, 0.6), (0.016, 0.3)):
+                near = abs(noise.noise(Vector(((at + bend).x * scale, (at + bend).y * scale * 0.55, share * 9)) + drift))
+                patch = max(0.0, noise.noise(at * 0.0031 + Vector((share * 5, 3, 1)) + drift) + 0.3)
+                lift += crease * share * patch * max(0.0, 1 - near / 0.16) ** 1.6
+            p = Vector(grid[r, c]) + Vector(normal[r, c]) * lift
+            row.append(Vector((max(-reach[0], min(reach[0], p.x)), max(reach[1], p.y), p.z)))
+        made.append(row)
+    return made
+
+
+def soft_pillow(name, size, at, material, lean=0, turn=0):
+    """A bed pillow in a loose case. `at` is where the middle of its lower edge rests."""
+    seed = sum(map(ord, name)) % 97
+    return scatter(name, (size[0], size[1], size[2] * 1.15), (at[0], at[1], at[2] + size[2] * 0.12), material, rot=(lean, 0, turn), seed=seed, chop=7, step=10)
 
 
 def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, pillows=2, small=2, lean=58):
@@ -132,7 +175,8 @@ def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, 
         rows.append([(c * step, y, top + 26 + z + ripple) for c in range(-half, half + 1)])
     sheet = _sheet("duvet-sheet", rows, bedding)
     settled = _settle(sheet, [base, ledge, *walls], thick / 2, 3, 0.02, 2 * half + 1, reach, folded=True)
-    duvet = padded("duvet", settled, thick, bedding, underside=False, step=step)
+    settled = _rumple(settled, reach, 2, thick * 0.45, thick * 0.55, 260)
+    duvet = padded("duvet", settled, thick, bedding, step=step / 2)
 
     for wall in walls:
         bpy.data.objects.remove(wall)
@@ -146,7 +190,7 @@ def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, 
     ]
     sheet = _sheet("throw-sheet", rows, accent)
     settled = _settle(sheet, [duvet, ledge, *walls], wool / 2 + 2, 0.6, 0.02, 2 * half + 1, reach)
-    padded("throw", settled, wool, accent, underside=False, step=step)
+    padded("throw", _rumple(settled, reach, 5, 2.5, 4, 190, raised=9), wool, accent, underside=False, step=step / 2)
     for helper in (*walls, ledge):
         bpy.data.objects.remove(helper)
 
@@ -156,4 +200,4 @@ def dress(mattress, top, limits, rail_top, bedding, accent, hang=172, thick=30, 
         soft_pillow(f"pillow{i}", (wide, 470, 170), (x, head - 285, top), bedding, lean=lean, turn=(-2, 3)[i % 2])
     for i in range(small):
         x = (i - (small - 1) / 2) * width / pillows * 0.72 + 14
-        soft_pillow(f"small{i}", (460, 400, 140), (x, head - 420, top), accent if i == small - 1 else bedding, lean=lean - 6, turn=(4, -5)[i % 2])
+        soft_pillow(f"small{i}", (460, 400, 140), (x, head - (452 if pillows > 1 else 480), top), accent if i == small - 1 else bedding, lean=lean - 9, turn=(4, -5)[i % 2])

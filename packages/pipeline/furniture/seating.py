@@ -2,10 +2,10 @@
 
 import math
 
-from kit import box, cushion, furniture, lathe, mirrored, pillow, rounded_rect, slab, slot, tube
+from kit import box, cushion, furniture, mirrored, rounded_rect, slab, slot, tube
 
-from furniture._cloth import cover, scatter
-from furniture._forms import dome, fit, rod, skin, superellipse
+from furniture._cloth import cover, knead, scatter
+from furniture._forms import dome, fit, follow, rod, skin, superellipse
 
 
 @furniture(
@@ -86,22 +86,37 @@ def sofa_modular_cream(item):
     plinth = slot("plinth", "oak-light")
     arm, back, foot = 230, 230, 40
     seat_w, seat_d = w / 2 - arm, d - back
+    front = -back / 2
 
-    def module(s):
+    for s in (-1, 1):
         box(f"plinth{s}", (w / 2 - 110, d - 110, foot + 10), (s * w / 4, 0, 0), plinth, radius=3)
-        # Modules stop 2 mm short of the middle, so the join shows as a seam.
-        cushion(f"back{s}", (w / 2 - 2, back, h - foot), (s * (w / 4 + 1), (d - back) / 2, foot), fabric, 34, 5, cuts=8)
-        cushion(f"arm{s}", (arm, seat_d + 6, 500), (s * (w - arm) / 2, -back / 2, foot), fabric, 34, 5, cuts=8)
+        # Modules only touch where they are fullest, so the join shows as a seam.
+        firm = dict(step=15, corner=52, cut=48, lumps=0.006, loose=0.004, seam_pull=0.006, steps=350, crease=0.6, pucker=2)
+        tall = h - foot - 12
+        cover(f"back{s}", (back - 8, tall, w / 2 - 6), (s * w / 4, (d - back) / 2, foot + tall / 2 - w / 4 + 3), fabric, rot=(90, 0, 90),
+              filling=(back - 14, tall + 60, w / 2 - 12), sink=(0, -36, 0), crown=0.012, hang=0.4, seed=11 + s,
+              limits=[*[((k * back / 2, 0, 0), (-k, 0, 0)) for k in (-1, 1)], ((0, 0, w / 4 - 1), (0, 0, -1))],
+              pin=lambda at: at.y < 1 - tall / 2, hide=lambda at: at.y < 1 - tall / 2, **firm)
+        side = 488
+        cover(f"arm{s}", (arm - 10, side, seat_d - 2), (s * (w - arm) / 2, front, foot + side / 2 - seat_d / 2 + 1), fabric, rot=(90, 0, 0),
+              filling=(arm - 16, side + 60, seat_d - 8), sink=(0, -36, 0), crown=0.012, hang=0.4, seed=5 + s,
+              limits=[*[((k * arm / 2, 0, 0), (-k, 0, 0)) for k in (-1, 1)], ((0, 0, seat_d / 2 + 2), (0, 0, -1))],
+              pin=lambda at: at.y < 1 - side / 2, hide=lambda at: at.y < 1 - side / 2, **firm)
         middle = s * (seat_w / 2 + 1)
-        cushion(f"base{s}", (seat_w, seat_d - 10, 190), (middle, -back / 2 + 5, foot), fabric, 26, 3, cuts=6)
-        cushion(f"seat{s}", (seat_w - 4, seat_d, 175), (middle, -back / 2, 222), fabric, 42, 12, cuts=10)
-        cushion(
-            f"rest{s}", (seat_w - 14, 190, 290), (middle, d / 2 - back - 100, 388), fabric, 60, 16, (-6, 0, 0), cuts=9
-        )
-
-    mirrored(module)
-    pillow("scatter1", (410, 410, 150), (-w / 2 + arm + 220, -10, 458), accent, rot=(47, 0, 16), cuts=16)
-    pillow("scatter2", (520, 330, 140), (w / 2 - arm - 290, -20, 440), accent, rot=(52, 0, -7), cuts=16)
+        cushion(f"base{s}", (seat_w, seat_d - 26, 190), (middle, front + 8, foot), fabric, 26, 3, cuts=6)
+        walls = [((k * (seat_w / 2 + 2), 0, 0), (-k, 0, 0)) for k in (-1, 1)]
+        high = 178
+        cover(f"seat{s}", (seat_w - 4, seat_d - 8, high), (middle, front + 2, 224), fabric, filling=(seat_w - 12, seat_d - 16, high - 6),
+              step=13, corner=62, cut=52, crown=0.2 + 0.03 * s, dome=2.8, lumps=0.06, sat=0.14, loose=0.001, seam_pull=0.012, seed=31 + s,
+              limits=walls, crease=0.5, pucker=2, steps=420, press=[(-60 * s, -40, 230, 16 + 5 * s)],
+              hide=lambda at: at.z < 1 - high / 2 and at.y > 60 - seat_d / 2)
+        up = 330
+        cover(f"rest{s}", (seat_w - 24, up, 190), (middle, d / 2 - back - 92, 224 + high + up / 2 - 190), fabric, rot=(77 - s, 0, s * 0.8),
+              filling=(seat_w - 36, up - 12, 172), step=12, corner=70, cut=60, crown=0.3 - 0.05 * s, dome=2.6, lumps=0.08, sat=0.08, loose=0.002,
+              seam_pull=0.012, press=[(80 * s, 30, 190, 12)], crease=0.5, pucker=2, seed=47 + s, steps=420, slump=0.08,
+              limits=[*walls, ((0, -up / 2 - 2, 0), (0, 1, -0.2))], floor=-110, hide=lambda at: at.z < -70 and at.y < 90)
+    scatter("scatter1", (380, 380, 180), (-w / 2 + arm + 225, -50, 418), accent, rot=(43, 0, 17), seed=8, chop=13)
+    scatter("scatter2", (520, 320, 160), (w / 2 - arm - 300, -30, 418), accent, rot=(49, 0, -8), seed=13, chop=8)
     fit(item)
 
 
@@ -150,8 +165,14 @@ def sofa_oak_frame(item):
 
     seat = (w - 150) / 2
     for s in (-1, 1):
-        cushion(f"seat{s}", (seat - 3, 610, 150), (s * seat / 2, front + 306, 256), fabric, 46, 14, (2, 0, 0), cuts=10)
-        cushion(f"rest{s}", (seat - 8, 140, 345), (s * seat / 2, d / 2 - 152, 420), fabric, 56, 20, (-lean, 0, 0), cuts=10)
+        walls = [((k * (seat / 2 + 1), 0, 0), (-k, 0, 0)) for k in (-1, 1)]
+        cover(f"seat{s}", (seat - 4, 612, 130), (s * seat / 2, front + 304, 272), fabric, filling=(seat - 10, 604, 124), step=11, corner=22, cut=22,
+              crown=0.34 + 0.05 * s, dome=2.8, lumps=0.1, sat=0.3, loose=0.014, seam_pull=0.02, seed=60 + s * 3, limits=walls, cord=3, under=True,
+              crease=2.4, pucker=3, steps=420, press=[(50 * s, -50, 170, 30 - 6 * s)], hide=lambda at: at.z < 1 - 65 and at.y > -240 and abs(at.x) < seat / 2 - 40)
+        up = 400
+        cover(f"rest{s}", (seat - 10, up, 130), (s * seat / 2, d / 2 - 180, 272 + 130 + up / 2 - 76), fabric, rot=(90 - lean - 1.5 * s, 0, 0.7 * s),
+              filling=(seat - 18, up - 10, 116), step=11, corner=30, cut=(40, 48)[s > 0], crown=0.42, dome=3, lumps=0.14, sat=0.14, loose=0.004,
+              seam_pull=0.008, press=[(-70 * s, 30, 140, 16)], cord=3, under=True, crease=2, pucker=2.4, seed=71 + s * 4, steps=420, limits=walls)
     fit(item)
 
 
@@ -197,7 +218,9 @@ def armchair_oak_lounge(item):
         loop = [(post + 17, 0), (post, -1), (-post, -1), (-post - 17, 0), (-post, 1), (post, 1)]
         tube(f"cord{i}", [(x, y + k * ny, z + k * nz) for x, k in loop], 3.7, cord, True, sides=8, curved=False)
 
-    cushion("seat", (inner - 24, 570, 118), (0, -50, 304), fabric, 42, 16, (-7, 0, 0), cuts=12)
+    cover("seat", (inner - 26, 570, 104), (0, -50, 312), fabric, rot=(-7, 0, 0), filling=(inner - 32, 562, 98), step=11, corner=22, cut=30,
+          crown=0.4, dome=2.7, lumps=0.1, sat=0.3, loose=0.014, seam_pull=0.02, seed=81, cord=3, under=True, crease=2.4, pucker=3, steps=450,
+          press=[(20, 30, 170, 26)], hide=lambda at: at.z < 1 - 52 and abs(at.x) < inner / 2 - 70 and abs(at.y) < 220)
     fit(item)
 
 
@@ -245,11 +268,16 @@ def armchair_boucle_round(item):
             up = tall * math.copysign(abs(s) ** (0.32 if s > 0 else 0.2), s)
             ring.append((x + nx * out, y + ny * out, middle + up))
         rings.append(ring)
-    skin("wall", rings, fabric, angle=80)
+    wall = skin("wall", rings, fabric, angle=80)
+    follow(wall, rings)
+    knead(wall, 5, seed=3)
 
     base = [(x, y - 62) for x, y in superellipse(w / 2 - 128, d / 2 - 72, 2.9, 56)]
     dome(base, 200, "base", fabric, (0, 0, foot + 6), edge=30, puff=1)
-    dome([(x * 1.01, y - 2) for x, y in base], 175, "seat", fabric, (0, 0, 288), edge=62, puff=26)
+    across, deep = 2 * (w / 2 - 128) + 6, 2 * (d / 2 - 72) + 2
+    cover("seat", (across, deep, 150), (0, -64, 292), fabric, filling=(across - 6, deep - 6, 144), step=12, corner=58, cut=235, plan=235, crown=0.3, dome=2.4,
+          lumps=0.08, sat=0.16, loose=0.002, seam_pull=0.012, crease=0.5, pucker=2, seed=91, steps=420, press=[(10, -20, 200, 14)],
+          hide=lambda at: at.z < -74 or at.y > 235)
     for x in (-1, 1):
         for y in (-1, 1):
             at = (x * 235, y * 225 - 10)
@@ -268,14 +296,12 @@ def armchair_boucle_round(item):
 def pouf_boucle(item):
     w, _, h = item.size
     fabric, trim = slot("fabric", "boucle-cream"), slot("piping", "linen-oatmeal")
-    r = w / 2
-    low, high = 62, h - 78
-    profile = [(0, 6), (r - 70, 0), (r - 44, 6), (r - 26, 24), (r - 15, 44), (r - 13, low)]
-    for i in range(1, 12):
-        t = i / 12
-        profile.append((r - 13 + 13 * math.sin(math.pi * t) ** 0.7, low + (high - low) * t))
-    profile += [(r - 13, high), (r - 17, high + 20), (r - 34, high + 44), (r - 66, high + 62), (r - 120, high + 73), (0, h)]
-    lathe("body", profile, (0, 0, 0), fabric, sides=72)
-    for z in (low, high):
-        ring = [((r - 11) * math.cos(a), (r - 11) * math.sin(a), z) for a in (math.pi * i / 32 for i in range(64))]
+    # Two round panels and a band, over a filling that has sunk a little where feet and people rest.
+    r = w - 14
+    body = dict(filling=(r - 6, r - 6, h - 18), corner=52, cut=r / 2, plan=r / 2, step=12, crown=0.05, dome=2.2, lumps=0.02, loose=0.001, seam_pull=0.012,
+                sat=0.05, hang=0.6, steps=420, crease=0.5, pucker=2, seed=7)
+    cover("body", (r, r, h - 12), (0, 0, 3), fabric, press=[(30, -20, 120, 9)], hide=lambda at: at.z < 18 - h / 2 and math.hypot(at.x, at.y) < r / 2 - 60, **body)
+    for z in (62, h - 74):
+        ring = [((r / 2 + 3 + 1.2 * math.sin(3 * a)) * math.cos(a), (r / 2 + 3 + 1.2 * math.sin(3 * a)) * math.sin(a), z + 1.6 * math.sin(2 * a + z)) for a in (math.pi * i / 48 for i in range(96))]
         tube(f"piping{z}", ring, 4.5, trim, closed=True, sides=8, curved=False)
+    fit(item)

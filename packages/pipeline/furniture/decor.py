@@ -4,7 +4,7 @@ import math
 import random
 
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 
 from kit import _object, box, furniture, lathe, mm, place, slab, slot, smooth, tube, uv
 
@@ -393,7 +393,8 @@ def art_plaster(item):
     for j in range(up + 1):
         z = 14 + (h - 28) * j / up
         line = [(-w / 2 + 14 + (w - 28) * i / across, z) for i in range(across + 1)]
-        rows.append([(x, -10 - height(x, z), z) for x, z in line])
+        # The plaster thins out where it meets the frame, or every ridge would show as a tooth along the oak.
+        rows.append([(x, -11.2 - height(x, z) * min(1, (min(w / 2 - 14 - abs(x), z - 14, h - 14 - z) + 6) / 40), z) for x, z in line])
     sheet("relief", rows, plaster)
 
 
@@ -528,7 +529,11 @@ def _cloth(name, x0, x1, y, low, high, pitch, depth, material, seed, rows=9, ste
             even = (k + t) / waves
             hung = starts[k] + (starts[k + 1] - starts[k]) * t
             x = x0 + (x1 - x0) * (even + (hung - even) * loose + 0.1 * math.sin(2 * a) / waves)
-            reach = depth * (0.62 + 0.38 * fall) * swing
+            # No fold hangs dead straight: each wanders, and swells and thins on its way down.
+            u = k + t
+            x += pitch * 0.34 * fall**0.7 * noise.noise(Vector((u * 0.55, fall * 2.1, seed)))
+            reach = depth * (0.62 + 0.38 * fall) * swing * (1.14 + 0.42 * fall**0.5 * noise.noise(Vector((u * 0.8 + 40, fall * 2.6, seed))))
+            reach = min(reach, depth)
             row.append((min(max(x, x0), x1), y + reach * math.cos(a), high + (low - high) * fall))
         grid.append(row)
     return both_sides(sheet(name, grid, material))
@@ -551,10 +556,10 @@ def _curtain(item):
     side = w * 0.14
     for s in (-1, 1):
         x0, x1 = sorted((s * (w / 2 - 4), s * w * 0.24))
-        _cloth(f"sheer{s}", x0, x1, sheer_y, 0, top, 78, 30, sheer, seed=w * s, rows=7, steps=8)
+        _cloth(f"sheer{s}", x0, x1, sheer_y, 0, top, 78, 30, sheer, seed=w * s, rows=18, steps=10)
         x0, x1 = sorted((s * w / 2, s * (w / 2 - side)))
         folds = max(4, round(side / 66))
-        _cloth(f"drape{s}", x0, x1, drape_y, 0, top, side / folds, 47, drape, seed=w + s, rows=10, steps=12)
+        _cloth(f"drape{s}", x0, x1, drape_y, 0, top, side / folds, 47, drape, seed=w + s, rows=24, steps=14)
         box(f"tape{s}", (side - 8, 5, 24), ((x0 + x1) / 2, drape_y, top - 24), drape, radius=1, segments=1)
         for k in range(folds * 2):
             x = x0 + side * (k + 0.5) / (folds * 2)

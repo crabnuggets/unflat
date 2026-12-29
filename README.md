@@ -96,4 +96,4 @@ The floor plan is a starting point. Measure the flat after key collection before
 
 The code is released under the [MIT License](LICENSE). Third-party packages and 3D models keep their own licences.
 
-The bouclé, jute, plaster and herringbone textures, and the wood that the oak and floorboards are made from, are from [Poly Haven](https://polyhaven.com), and the marble, terrazzo and steel ones are from [ambientCG](https://ambientcg.com). Both release them under CC0. The linen, wool, paint, paper and tile textures and the view outside were made for this project.
+The jute, plaster and herringbone textures, and the wood that the oak and floorboards are made from, are from [Poly Haven](https://polyhaven.com), and the marble, terrazzo and steel ones are from [ambientCG](https://ambientcg.com). Both release them under CC0. The linen, wool, bouclé, paint, paper and tile textures and the view outside were made for this project.

@@ -145,6 +145,7 @@ def padded(name, rows, thickness, material, underside=True, step=None, grain="x"
     faces = [(outer[r, c], outer[r, c + 1], outer[r + 1, c + 1], outer[r + 1, c]) for r, c in cells]
     if underside:
         under = {p: bm.verts.new(_vec(rows[p[0]][p[1]] - normal[p] * half)) for p in outer}
+        flat.update((vert, p[::-1]) for p, vert in under.items())
         rings.append([under[p] for p in edge])
         faces += [(under[r, c], under[r + 1, c], under[r + 1, c + 1], under[r, c + 1]) for r, c in cells]
     else:
