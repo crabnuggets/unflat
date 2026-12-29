@@ -1,10 +1,12 @@
 """Coffee and side tables, TVs and their consoles, storage and rugs for the living room and entry."""
 
 import math
+import random
 
 import bmesh
+from mathutils import Vector, noise
 
-from kit import _object, box, furniture, lathe, mirrored, mm, rounded_rect, slab, slot, smooth, tube, uv
+from kit import _object, box, furniture, lathe, mirrored, mm, place, rounded_rect, slab, slot, smooth, tube, uv
 
 from furniture._forms import fit, reeds, rim, rod, skin
 
@@ -27,6 +29,63 @@ def _soft_disc(name, radius, thickness, z, material, dish=0):
     return uv(lathe(name, profile, (0, 0, z), material, sides=96), "x")
 
 
+def _staves(obj, widths, seed, cuts=None):
+    """Cut a top into the boards it is glued up from, across Y, each with its own stretch of grain along X.
+
+    `cuts` says how far up the oak picture each board comes from, so that neighbours can differ in tone.
+    """
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    low = min(v.co.y for v in bm.verts)
+    share = (max(v.co.y for v in bm.verts) - low) / sum(widths)
+    joints = [low]
+    for wide in widths:
+        joints.append(joints[-1] + wide * share)
+    for y in joints[1:-1]:
+        bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, y, 0), plane_no=(0, 1, 0))
+    layer = bm.loops.layers.uv.active
+    offsets = [(rng.random(), rng.random(), rng.choice((-1, 1)), rng.choice((-1, 1))) for _ in widths]
+    if cuts:
+        middles = [(a + b) / 2 for a, b in zip(joints, joints[1:])]
+        offsets = [(du, v - sv * y, su, sv) for (du, _, su, sv), v, y in zip(offsets, cuts, middles)]
+    bm.normal_update()
+    for face in bm.faces:
+        at = face.calc_center_median().y
+        board = min(sum(at > y for y in joints[1:-1]), len(widths) - 1)
+        du, dv, su, sv = offsets[board]
+        # The rim of a round top runs through side grain and end grain, and both keep the board's lines.
+        for loop in face.loops:
+            x, y, z = loop.vert.co
+            if abs(face.normal.x) > 0.5:
+                # End grain is close and nearly even. A long stretch of face grain squeezed onto it showed as stripes.
+                loop[layer].uv = (y * 0.3 + du, sv * (y * 0.25 + z * 0.5) + dv)
+            elif abs(face.normal.z) < 0.6:
+                # The cut runs almost along the grain here. Following the board exactly drew contour lines like a map.
+                loop[layer].uv = (su * x + du, sv * (at * 0.85 + y * 0.15 + z * 0.8) + dv)
+            else:
+                loop[layer].uv = (su * x + du, sv * (y + z * 0.8) + dv)
+    bm.to_mesh(obj.data)
+    bm.free()
+    return obj
+
+
+def uv_round(obj, radius):
+    """Wrap the grain round an upright turned leg instead of projecting it from four sides."""
+    mesh = obj.data
+    layer = mesh.uv_layers.active
+    for poly in mesh.polygons:
+        turns = [math.atan2(mesh.vertices[mesh.loops[i].vertex_index].co.y, mesh.vertices[mesh.loops[i].vertex_index].co.x) for i in poly.loop_indices]
+        for i, turn in zip(poly.loop_indices, turns):
+            if turn - turns[0] > math.pi:
+                turn -= 2 * math.pi
+            elif turns[0] - turn > math.pi:
+                turn += 2 * math.pi
+            if abs(poly.normal.z) < 0.7:
+                layer.data[i].uv = (mesh.vertices[mesh.loops[i].vertex_index].co.z, mm(radius) * turn)
+    return obj
+
+
 @furniture(
     id="coffee-oak-round",
     name="Round oak coffee table",
@@ -38,14 +97,21 @@ def _soft_disc(name, radius, thickness, z, material, dish=0):
 def coffee_oak_round(item):
     w, _, h = item.size
     top, legs = slot("top", "oak-light"), slot("legs", "oak-light")
-    thick = 48
-    _soft_disc("top", w / 2, thick, h - thick, top)
+    thick, r = 40, w / 2
+    # Soft on top, then cut back underneath, so a thick top has a light edge.
+    edge = [(r - 74, 0), (r - 70, 0.6), (r - 9, 19), (r - 3.5, 22), (r - 0.8, 25.5), (r, 29), (r - 0.6, 33), (r - 2.6, 36.6), (r - 6, 39), (r - 11, thick)]
+    disc = lathe("top", [(0, 0), *edge, (r - 60, thick), (0, thick)], (0, 0, h - thick), top, sides=144)
+    _staves(disc, [96, 118, 104, 125, 99, 112, 121], seed=3, cuts=[0.3125, 0.1875, 0.6875, 0.9375, 0.4375, 0.5625, 0.0625])
     for i in range(3):
         a = math.radians(90 + 120 * i)
-        at = (232 * math.cos(a), 232 * math.sin(a))
-        r, tall = 60, h - thick + 2
-        profile = [(0, 0), (r - 20, 0), (r - 9, 3), (r - 2, 10), (r, 20), (r + 2, tall * 0.5), (r, tall)]
-        lathe(f"leg{i}", [*profile, (0, tall)], (*at, 0), legs, sides=40)
+        at = (226 * math.cos(a), 226 * math.sin(a))
+        rl, tall = 56, h - thick
+        # A fine shadow gap under the top, and a felt pad under the foot.
+        profile = [(0, 2), (rl - 13, 2), (rl - 6, 3.6), (rl - 1.8, 7.5), (rl, 13), (rl + 1, tall * 0.5), (rl, tall - 5), (rl - 1, tall - 3.2), (rl - 4, tall - 3), (rl - 4, tall + 2), (0, tall + 2)]
+        leg = lathe(f"leg{i}", profile, (0, 0, 0), legs, sides=72)
+        lathe(f"pad{i}", [(0, 0), (rl - 14, 0), (rl - 14, 2.4)], (*at, 0), legs, sides=40)
+        uv_round(leg, rl)
+        place(leg, (*at, 0), (0, 0, 40 + 130 * i))
 
 
 @furniture(
@@ -361,30 +427,46 @@ def sideboard_oak(item):
 # --- Rugs ------------------------------------------------------------------------------------
 
 
-def _stitches(name, outline, z, material, spacing=26, size=(13, 3, 1.6)):
-    """Short raised threads that follow a closed outline."""
+def _whipped(name, outline, radius, material, pitch=8.5, sides=8, steps=4):
+    """Yarn wound over the edge of a rug, following a closed outline of (x, y) points in mm."""
+    spots, carried = [], 0.0
+    loop = [*outline, outline[0]]
+    total = sum(math.dist(a, b) for a, b in zip(loop, loop[1:]))
+    count = round(total / pitch) * steps
+    gap = total / count
+    for a, b in zip(loop, loop[1:]):
+        run = math.dist(a, b)
+        while carried < run - 1e-6 and len(spots) < count:
+            k = carried / run
+            spots.append((a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, (b[1] - a[1]) / run, (a[0] - b[0]) / run))
+            carried += gap
+        carried -= run
     bm = bmesh.new()
-    length, wide, tall = size
-    carried = 0
-    for (ax, ay), (bx, by) in zip(outline, [*outline[1:], outline[0]]):
-        run = math.dist((ax, ay), (bx, by))
-        ux, uy = (bx - ax) / run, (by - ay) / run
-        along = spacing - carried
-        while along <= run:
-            cx, cy = ax + ux * along, ay + uy * along
-            low, high = [], []
-            for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-                x, y = a * length / 2, b * wide / 2
-                low.append(bm.verts.new((mm(cx + ux * x - uy * y), mm(cy + uy * x + ux * y), mm(z))))
-                x, y = x * 0.6, y * 0.4
-                high.append(bm.verts.new((mm(cx + ux * x - uy * y), mm(cy + uy * x + ux * y), mm(z + tall))))
-            bm.faces.new(high)
-            for i in range(4):
-                j = (i + 1) % 4
-                bm.faces.new((low[i], low[j], high[j], high[i]))
-            along += spacing
-        carried = run - (along - spacing)
-    return uv(smooth(_object(name, bm, material), 80), "x")
+    layer = bm.loops.layers.uv.new("UVMap")
+    rng = random.Random(2)
+    fat = [rng.uniform(0.92, 1.08) for _ in range(count // steps + 1)]
+    rings = []
+    for i, (x, y, nx, ny) in enumerate(spots):
+        ring = []
+        for k in range(sides):
+            turn = 2 * math.pi * k / sides
+            # The yarn leans as it goes over, so its ridges run on a slant.
+            wind = (i / steps + k / sides * 0.6) % 1
+            r = radius * (0.8 + 0.24 * math.sin(math.pi * wind)) * fat[i // steps]
+            out, up = r * math.cos(turn), radius + r * 1.05 * math.sin(turn)
+            ring.append(bm.verts.new((mm(x + nx * out), mm(y + ny * out), mm(max(up, 0)))))
+        rings.append(ring)
+    for i in range(len(rings)):
+        a, b = rings[i], rings[(i + 1) % len(rings)]
+        for k in range(sides):
+            m = (k + 1) % sides
+            face = bm.faces.new((a[k], b[k], b[m], a[m]))
+            for spot, (n, t) in zip(face.loops, ((i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1))):
+                spot[layer].uv = (mm(radius) * 6.28 * t / sides, mm(n * gap) * 0.6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = _object(name, bm, material)
+    obj.data.shade_smooth()
+    return obj
 
 
 @furniture(
@@ -396,12 +478,48 @@ def _stitches(name, outline, z, material, spacing=26, size=(13, 3, 1.6)):
 )
 def rug_wool_cream(item):
     w, d, h = item.size
-    pile, border = slot("rug", "wool-cream"), slot("border", "jute")
-    band, corner = 26, 70
-    slab("pile", rounded_rect(w - band, d - band, corner - band / 2, 10), h - 1, (0, 0, 0), pile, radius=5)
-    rim("border", rounded_rect(w, d, corner, 10), rounded_rect(w - 2 * band, d - 2 * band, corner - band, 10), h - 0.6, border, 4, grain="x")
-    # A line of running stitch set in from the edge.
-    _stitches("stitch", rounded_rect(w - 130, d - 130, corner - 45, 10), h - 1.2, border)
+    pile, border = slot("rug", "wool-cream"), slot("border", "wool-cream")
+    corner, edge = 34, 5.5
+    # Loops stand a little higher in some places than others, as they do once a rug has been walked on.
+    wide, deep = w / 2 - edge, d / 2 - edge
+    across, down = 150, 104
+
+    def wander(x, y):
+        # A woven rug is never cut quite square, and its sides give a little where people step.
+        pull = [4 + 7 * noise.noise(Vector((n * 0.0032, side, 4.4))) + 2 * noise.noise(Vector((n * 0.013, side, 7.1))) for n, side in ((y, x > 0), (x, y > 0))]
+        return x - math.copysign(max(0, pull[0]) * abs(x / wide) ** 6, x), y - math.copysign(max(0, pull[1]) * abs(y / deep) ** 6, y)
+
+    bm = bmesh.new()
+    grid = []
+    for j in range(down + 1):
+        row = []
+        for i in range(across + 1):
+            x, y = (i / across * 2 - 1) * wide, (j / down * 2 - 1) * deep
+            ax, ay = abs(x) - (wide - corner), abs(y) - (deep - corner)
+            if ax > 0 and ay > 0:
+                k = max(ax, ay) / math.hypot(ax, ay)
+                x, y = math.copysign(wide - corner + ax * k, x), math.copysign(deep - corner + ay * k, y)
+            rim = min(wide - abs(x), deep - abs(y))
+            at = Vector((x, y, 0))
+            x, y = wander(x, y)
+            z = h - 1.1 + 1.0 * noise.noise(at * 0.004) + 0.6 * noise.noise(at * 0.021 + Vector((9, 0, 0)))
+            z -= 4.5 * math.exp(-rim / 5)
+            row.append(bm.verts.new((mm(x), mm(y), mm(z))))
+        grid.append(row)
+    for j in range(down):
+        for i in range(across):
+            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+    top = _object("pile", bm, pile)
+    top.data.shade_smooth()
+    uv(top, "x")
+    # Corners need few points and sides need enough to follow the wander.
+    square = rounded_rect(w - 2 * edge, d - 2 * edge, corner, 10)
+    outline = []
+    for a, b in zip(square, [*square[1:], square[0]]):
+        parts = max(1, round(math.dist(a, b) / 25))
+        outline += [wander(a[0] + (b[0] - a[0]) * i / parts, a[1] + (b[1] - a[1]) * i / parts) for i in range(parts)]
+    _whipped("edge", outline, edge, border)
+    fit(item)
 
 
 @furniture(

@@ -4,6 +4,7 @@ import math
 
 from kit import box, cushion, furniture, lathe, mirrored, pillow, rounded_rect, slab, slot, tube
 
+from furniture._cloth import cover, scatter
 from furniture._forms import dome, fit, rod, skin, superellipse
 
 
@@ -18,20 +19,57 @@ from furniture._forms import dome, fit, rod, skin, superellipse
 def sofa_linen_oak(item):
     w, d, h = item.size
     wood, fabric, accent = slot("base", "oak-light"), slot("fabric", "linen-oatmeal"), slot("cushion", "linen-white")
+    top = 168  # of the oak base
 
-    box("plinth", (w - 60, d - 60, 60), (0, 0, 110), wood, radius=6)
-    for x in (-1, 1):
-        for y in (-1, 1):
-            box(f"leg{x}{y}", (70, 70, 110), (x * (w / 2 - 130), y * (d / 2 - 110), 0), wood, radius=6)
+    # Rails stand between the legs, and the legs run up through them, so each joint shows.
+    leg, rail, inset = 58, 26, 34
+    x, y = w / 2 - inset - leg / 2, d / 2 - inset - leg / 2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(f"leg{sx}{sy}", (leg, leg, top), (sx * x, sy * y, 0), wood, radius=3, grain="z")
+    for s in (-1, 1):
+        box(f"long{s}", (2 * x - leg - 0.8, rail, 74), (0, s * (y + leg / 2 - rail / 2 - 5), top - 74), wood, radius=2.5)
+        box(f"short{s}", (rail, 2 * y - leg - 0.8, 74), (s * (x + leg / 2 - rail / 2 - 5), 0, top - 74), wood, radius=2.5)
+    box("middle", (leg, 2 * y, 60), (0, 0, top - 74), wood, radius=2.5)
+    box("foot", (leg, leg, top - 74), (0, 0, 0), wood, radius=3, grain="z")
+    box("deck", (2 * x, 2 * y, 12), (0, 0, top - 13), wood, radius=1)
 
-    arm = 170
-    mirrored(lambda s: cushion(f"arm{s}", (arm, d, 410), (s * (w - arm) / 2, 0, 170), fabric, radius=55, puff=8))
-    cushion("back", (w - 2 * arm + 20, 200, 500), (0, d / 2 - 100, 170), fabric, radius=60, puff=8)
-    seat = (w - 2 * arm) / 3
+    # Arms and back are firm, with a cover pulled tight. The seams run round their ends, as on a real one.
+    arm, back, tall = 165, 190, 408
+    for s in (-1, 1):
+        cover(f"arm{s}", (arm, tall, d - 46), (s * (w - arm - 42) / 2, 4, top + tall / 2 - d / 2 + 25), fabric, rot=(90, 0, 0),
+              filling=(arm - 2, tall + 70, d - 46), sink=(0, -36, 0), step=13, corner=34, cut=34, crown=0.03, lumps=0.012, loose=0,
+              seam_pull=0.004, hang=0.4, seed=4 + s, steps=400, cord=3.2, crease=0.8, pucker=1, pin=lambda at: at.y < 1 - tall / 2,
+              limits=[((x * (arm / 2 + 1.5), 0, 0), (-x, 0, 0)) for x in (-1, 1)],
+              hide=lambda at: at.y < 1 - tall / 2)
+    inner = w - 2 * arm - 6
+    cover("back", (back - 16, 485, inner), (0, (d - back) / 2 - 18, top + 485 / 2 - inner / 2 + 4), fabric, rot=(90, 0, 90),
+          filling=(back - 21, 550, inner - 8), sink=(0, -36, 0), step=19, corner=50, crown=0.004, lumps=0.002, loose=0.012, seam_pull=0.01,
+          hang=0.5, seed=9, steps=300, cord=3.2, crease=1, pucker=1.6, pin=lambda at: at.y < 1 - 485 / 2, hide=lambda at: at.y < 1 - 485 / 2)
+
+    seat = inner / 3
+    high, deep = 172, d - back - 48
+    front = -d / 2 + deep / 2 + 40
+    # Where people sit, and where the loose cushion stands.
+    dents = {-1: [(-30, -40, 150, 34), (120, -40, 120, 14)], 0: [(-30, -60, 190, 24)], 1: [(25, -110, 180, 44), (60, 90, 120, 14)]}
+    # No two covers are cut, filled or pushed about in quite the same way: how full, how loose, how far it leans.
+    rests = {-1: (0.4, 0.0, 76, 34, 0.04), 0: (0.5, 0.004, 73, 46, -0.05), 1: (0.44, 0.0, 78, 42, 0.08)}
+    # Where people lean back.
+    leans = {-1: [(70, 40, 130, 13)], 0: [(-20, -10, 170, 20), (90, 90, 90, 8)], 1: [(-60, 60, 120, 17)]}
     for i in (-1, 0, 1):
-        cushion(f"seat{i}", (seat, d - 190, 190), (i * seat, -95, 170), fabric, radius=45, puff=16)
-        cushion(f"rest{i}", (seat - 6, 190, 402), (i * seat, d / 2 - 262, 358), fabric, radius=70, puff=26, rot=(-9, 0, 0))
-    pillow("scatter", (420, 420, 140), (-w / 2 + arm + 250, -60, 480), accent, rot=(68, 0, 12))
+        # Neighbours press against each other.
+        walls = [((s * (seat / 2 + 1), 0, 0), (-s, 0, 0)) for s in (-1, 1)]
+        cover(f"seat{i}", (seat - 2, deep, high), (i * seat, front, top + 7), fabric, filling=(seat - 6, deep - 5, high - 5),
+              step=10, corner=24, cut=22, crown=0.36 - 0.05 * i, dome=2.8, lumps=0.11, sat=0.3 + 0.1 * i, loose=0.014 + 0.004 * i, seam_pull=0.02, seed=20 + i * 3,
+              limits=walls, cord=3.2, under=True, crease=2.4, pucker=3, steps=450, press=dents[i],
+              hide=lambda at: at.y > deep / 2 - 90 or (at.z < 1 - high / 2 and abs(at.x) < seat / 2 - 40 and at.y > 40 - deep / 2))
+        (crown, loose, lean, cut, slump), up = rests[i], 424
+        cover(f"rest{i}", (seat - 8, up, 150), (i * seat, d / 2 - back - 104 - abs(i) * 5, top + high + up / 2 - 78), fabric,
+              rot=(lean, 0, i * 0.8), filling=(seat - 16, up - 10, 134), step=10, corner=32, cut=cut, crown=crown, dome=(3.4, 5, 2.8)[i + 1], slump=slump,
+              lumps=0.15, sat=0.16, loose=loose, seam_pull=0.008, press=leans[i], cord=3.2, crease=2, pucker=2.4, seed=43 + i * 7, steps=450,
+              limits=[*walls, ((0, -up / 2 - 2, 0), (0, 1, -0.12))], floor=-96, hide=lambda at: at.z < -40 and at.y < 130)
+    scatter("scatter", (430, 430, 250), (-inner / 2 + 246, -190, top + high + 16), accent, rot=(61, 0, 15), seed=5, chop=17)
+    fit(item)
 
 
 @furniture(
