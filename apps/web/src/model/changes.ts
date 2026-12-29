@@ -58,8 +58,9 @@ export function newSpot(design: Design, item: Item, position: Point, kind = item
 
 // Changes as data, for the MCP server
 
-const { id: Id, name: Name, position: Position, rotation: Rotation, elevation, hidden } = Spot.shape
+const { id: Id, position: Position, rotation: Rotation, elevation, hidden } = Spot.shape
 const Elevation = elevation.unwrap().min(0)
+export const Name = z.string().trim().min(1)
 
 export const Change = z.discriminatedUnion('do', [
   z
@@ -98,7 +99,7 @@ export const Change = z.discriminatedUnion('do', [
     .strictObject({ do: z.literal('room'), room: Id, floor: z.string().optional(), walls: z.string().optional(), ceiling: z.string().optional() })
     .describe("Change a room's finishes."),
   z
-    .strictObject({ do: z.literal('design'), name: Design.shape.name.optional(), summary: z.string().optional(), doors: z.string().optional() })
+    .strictObject({ do: z.literal('design'), name: Name.optional(), summary: z.string().optional(), doors: z.string().optional() })
     .describe("Change the design's name, its one-line summary, or the finish of every door."),
 ])
 export type Change = z.infer<typeof Change>
@@ -165,13 +166,14 @@ function apply(design: Design, flat: Flat, items: Items, change: Change): Design
     }
     case 'set': {
       const { do: _, spot: id, on, ...rest } = change
-      const { on: under, ...spot } = spotCalled(id)
+      const spot = { ...spotCalled(id), ...rest }
+      if (on === null) delete spot.on
       if (on) {
         spotCalled(on)
         if (on === id || standingOn(design, id).some((s) => s.id === on)) throw new Error(`${on} already stands on ${id}`)
+        spot.on = on
       }
-      const next = on === undefined ? under : on
-      return changeSpot(design, id, () => ({ ...spot, ...rest, ...(next && { on: next }) }))
+      return changeSpot(design, id, () => spot)
     }
     case 'offer':
     case 'choose': {
@@ -198,16 +200,16 @@ function apply(design: Design, flat: Flat, items: Items, change: Change): Design
     case 'room': {
       const { do: _, room, ...rest } = change
       if (!flat.rooms.some((r) => r.id === room)) throw new Error(`There is no room called ${room}`)
-      if (rest.floor) allowed(rest.floor, FLOORS, 'a floor')
-      if (rest.walls) allowed(rest.walls, WALLS, 'walls')
-      if (rest.ceiling) allowed(rest.ceiling, CEILINGS, 'a ceiling')
+      if (rest.floor !== undefined) allowed(rest.floor, FLOORS, 'a floor')
+      if (rest.walls !== undefined) allowed(rest.walls, WALLS, 'walls')
+      if (rest.ceiling !== undefined) allowed(rest.ceiling, CEILINGS, 'a ceiling')
       const finish = RoomFinish.safeParse({ ...design.rooms[room], ...rest })
       if (!finish.success) throw new Error(`${room} has no finishes yet, so give its floor, walls and ceiling together`)
       return { ...design, rooms: { ...design.rooms, [room]: finish.data } }
     }
     case 'design': {
       const { do: _, ...rest } = change
-      if (rest.doors) allowed(rest.doors, DOORS, 'doors')
+      if (rest.doors !== undefined) allowed(rest.doors, DOORS, 'doors')
       return { ...design, ...rest }
     }
   }

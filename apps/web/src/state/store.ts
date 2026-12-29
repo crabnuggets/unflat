@@ -158,16 +158,20 @@ export async function reload() {
 /** The list of designs, with this one under its current name. */
 const listed = ({ id, name }: Design, designs = get().designs) => designs.map((d) => (d.id === id ? { ...d, name } : d))
 
-/** The selection, unless its spot is not in this design. */
-function selectionIn(design: Design) {
-  const { selection } = get()
-  return selection?.kind === 'spot' && !design.spots.some((s) => s.id === selection.id) ? null : selection
+/** What the side panel is about, unless that is a spot this design does not have. */
+function panelIn(design: Design) {
+  const { selection, adding } = get()
+  const lacks = (id: string) => !design.spots.some((s) => s.id === id)
+  return {
+    selection: selection?.kind === 'spot' && lacks(selection.id) ? null : selection,
+    adding: adding && 'spot' in adding && lacks(adding.spot) ? null : adding,
+  }
 }
 
 function show(design: Design, version: number) {
   localStorage.setItem(LAST, design.id)
   const designs = listed(design)
-  set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, selection: selectionIn(design) })
+  set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, ...panelIn(design) })
   void refresh()
 }
 
@@ -198,8 +202,7 @@ const settled = (id: string) => get().design?.id === id && get().saving === 'sav
 
 /** Shows a newer version of the open design. Undo goes back to the one before it. */
 function takeIn(design: Design, version: number) {
-  const { design: before, past, adding } = get()
-  const lost = adding && 'spot' in adding && !design.spots.some((s) => s.id === adding.spot)
+  const { design: before, past } = get()
   lastMerge = { key: '', at: 0 }
   set({
     design,
@@ -208,8 +211,7 @@ function takeIn(design: Design, version: number) {
     past: [...past, before!].slice(-HISTORY),
     future: [],
     trying: null,
-    selection: selectionIn(design),
-    adding: lost ? null : adding,
+    ...panelIn(design),
     notice: { text: 'Updated with a change made outside this window', undo },
   })
 }
@@ -241,8 +243,8 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
     designs: listed(target),
     [from]: state[from].slice(0, -1),
     [to]: [...state[to], state.design],
-    selection: selectionIn(target),
     trying: null,
+    ...panelIn(target),
   })
   saveSoon()
 }

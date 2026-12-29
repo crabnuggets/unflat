@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
-import { applyChanges, Change } from '../src/model/changes.ts'
+import { applyChanges, Change, Name } from '../src/model/changes.ts'
 import { CEILINGS, DOORS, FINISHES, FLOORS, WALLS } from '../src/model/finishes.ts'
 import { Design, NewItem } from '../src/model/schema.ts'
 import { describeDesign, describeItem, describeSpot } from './describe.ts'
@@ -128,7 +128,7 @@ Fields that are not set are left out.`,
     'copy_design',
     {
       description: 'Copy a design under a new name. The user can open the copy from the menu on the design name, or with the link.',
-      inputSchema: z.object({ design: DesignId, name: Design.shape.name }),
+      inputSchema: z.object({ design: DesignId, name: Name }),
       annotations: adds,
     },
     ({ design: id, name }) => {
