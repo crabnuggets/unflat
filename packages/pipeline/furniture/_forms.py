@@ -29,6 +29,30 @@ def skin(name, rings, material, caps=True, grain="z", angle=50):
     return uv(smooth(_object(name, bm, material), angle), grain)
 
 
+def follow(obj, rings):
+    """Run the grain along a part made of `rings`, whichever way it bends. Projected grain would cross it in hoops."""
+    mesh, layer = obj.data, obj.data.uv_layers.active
+    count = len(rings[0])
+    middles = [sum((Vector(p) for p in ring), Vector()) / count for ring in rings]
+    along = [0.0]
+    for a, b in zip(middles, middles[1:]):
+        along.append(along[-1] + (b - a).length)
+    widest = max(rings, key=lambda ring: math.dist(ring[0], ring[count // 2]))
+    around = [0.0]
+    for i in range(count):
+        around.append(around[-1] + math.dist(widest[i], widest[(i + 1) % count]))
+    seed = sum(ord(c) * (i + 1) for i, c in enumerate(obj.name))
+    du, dv = (seed * 0.137) % 1, (seed * 0.311) % 1
+    for poly in mesh.polygons:
+        if len(poly.vertices) != 4:
+            continue
+        spots = [divmod(v, count) for v in poly.vertices]
+        wraps = max(k for _, k in spots) - min(k for _, k in spots) > 1
+        for loop, (ring, k) in zip(poly.loop_indices, spots):
+            layer.data[loop].uv = (mm(along[ring]) + du, mm(around[count if wraps and k == 0 else k]) + dv)
+    return obj
+
+
 def sheet(name, rows, material):
     """An open surface through rows of (x, y, z) points in mm, seen only from its front.
 
@@ -79,8 +103,7 @@ def rod(name, a, b, material, r1, r2=None, sides=18, edge=2):
         middle = start + axis * along
         turns = [2 * math.pi * i / sides for i in range(sides)]
         rings.append([middle + (side * math.cos(t) + other * math.sin(t)) * r for t in turns])
-    span = [abs(c) for c in end - start]
-    return skin(name, rings, material, grain="xyz"[span.index(max(span))])
+    return follow(skin(name, rings, material), rings)
 
 
 def rim(name, outer, inner, depth, material, radius=2, at=(0, 0, 0), rot=(0, 0, 0), grain="y"):

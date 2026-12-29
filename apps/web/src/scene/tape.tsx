@@ -52,6 +52,8 @@ function Strips({ spot, item, faint }: { spot: Spot; item: Item; faint: boolean 
     })
     const g = new BufferGeometry()
     g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3))
+    // The still view leaves out anything without them.
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(points.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3))
     return g
   }, [spot, item])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -64,7 +66,7 @@ function Strips({ spot, item, faint }: { spot: Spot; item: Item; faint: boolean 
         </mesh>
       )}
       {/* The same strips again, showing through the furniture that covers them. */}
-      <mesh geometry={geometry} raycast={() => null} renderOrder={10}>
+      <mesh geometry={geometry} raycast={() => null} renderOrder={10} userData={{ backdrop: true }}>
         <meshBasicMaterial color={TAPE} side={DoubleSide} toneMapped={false} transparent opacity={0.45} depthTest={false} depthWrite={false} />
       </mesh>
     </>

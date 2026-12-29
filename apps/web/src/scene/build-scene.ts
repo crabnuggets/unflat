@@ -12,26 +12,31 @@ export const spotOfNode = (id: string) => (id.startsWith('item_') ? id.slice(5) 
 export const roomOfNode = (id: string) => id.match(/^(?:slab|ceiling|zone)_(?!doorway-)(.+)$/)?.[1] ?? null
 
 export const materialRef = (finish: string) => `scene:mat_${finish}`
-export const sceneMaterials = Object.fromEntries(FINISHES.map((f) => [`mat_${f.id}`, material(f)])) as Record<
-  SceneMaterialId,
-  SceneMaterial
->
+/** The same finish on a part that shines when its lamp is on. Designs only ever store the plain finish. */
+export const litRef = (finish: string) => `${materialRef(finish)}-lit`
+const shines = (part: string, finish: string) => part === 'bulb' || part === 'diffuser' || finish.split('#')[0] === 'paper'
 
-/** The materials of the finishes that a design has in a colour of its own. */
-export function recoloured(design: Design): SceneMaterial[] {
+/** A finish twice: plain, and for a part that shines. Pascal shares one material between equal ones, so they must differ a little. */
+export const plainAndLit = (f: Finish) => [material(f), material({ ...f, id: `${f.id}-lit`, roughness: f.roughness - 0.001 })]
+
+export const sceneMaterials = Object.fromEntries(FINISHES.flatMap(plainAndLit).map((m) => [m.id, m])) as Record<SceneMaterialId, SceneMaterial>
+
+/** The finishes that a design has in a colour of its own. */
+export function recolouredFinishes(design: Design): Finish[] {
   const used = [
     design.doors,
     ...Object.values(design.rooms).flatMap((room) => Object.values(room)),
     ...design.spots.flatMap((spot) => Object.values(spot.finishes).flatMap((parts) => Object.values(parts))),
   ]
-  return [...new Set(used)].filter((id) => id.includes('#')).flatMap((id) => finishOf(id) ?? []).map(material)
+  return [...new Set(used)].filter((id) => id.includes('#')).flatMap((id) => finishOf(id) ?? [])
 }
+export const recoloured = (design: Design) => recolouredFinishes(design).flatMap(plainAndLit)
 
 export function material(finish: Finish): SceneMaterial {
   const folder = `/textures/${finish.texture}`
   const repeat = 1 / (finish.tile ?? 1)
   return {
-    id: `mat_${finish.id}`,
+    id: `mat_${finish.id}` as SceneMaterialId,
     name: finish.name,
     material: {
       preset: 'custom',
@@ -45,9 +50,9 @@ export function material(finish: Finish): SceneMaterial {
       },
       texture: finish.texture
         ? {
-            url: `${folder}/color.jpg`,
+            url: `${folder}/color.webp`,
             repeat: [repeat, repeat],
-            normalMap: finish.relief ? `${folder}/normal.jpg` : undefined,
+            normalMap: finish.relief ? `${folder}/normal.webp` : undefined,
             normalScale: finish.relief,
           }
         : undefined,
@@ -225,7 +230,7 @@ function itemNode(flat: Flat, design: Design, spot: Spot, item: Item, items: Ite
     rotation: [0, (-spot.rotation * Math.PI) / 180, 0],
     scale: [1, 1, 1],
     children: [],
-    slots: Object.fromEntries(Object.entries(finishes).map(([part, id]) => [part, materialRef(id)])),
+    slots: Object.fromEntries(Object.entries(finishes).map(([part, id]) => [part, item.light && shines(part, id) ? litRef(id) : materialRef(id)])),
     asset: {
       id: item.id,
       category: item.category,

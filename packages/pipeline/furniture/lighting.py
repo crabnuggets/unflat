@@ -4,8 +4,12 @@
 """
 
 import math
+import random
 
-from kit import cylinder, furniture, lathe, slot, tube
+import bmesh
+from mathutils import Vector, noise
+
+from kit import _object, box, cylinder, furniture, lathe, mm, slot, tube
 
 from furniture._forms import fit, flow, rod
 
@@ -20,6 +24,72 @@ def _ribbed(outline, ribs, sink=2.2, steps=4):
         r, z = outline(i / (ribs * steps))
         points.append((r - sink * math.sin(math.pi * (i % steps) / steps), z))
     return points
+
+
+def _lantern(name, outline, count, paper, ribs, seed, gores=8, sides=144, steps=6):
+    """A lantern of washi over bamboo hoops, made by hand: hoops a little uneven, paper slack between them.
+
+    The paper is glued in upright strips. Where two overlap, and where it lies on a hoop, less light comes
+    through, so those faces have a part of their own.
+    """
+    rng = random.Random(seed)
+    stops = [0.0]
+    for _ in range(count):
+        stops.append(stops[-1] + rng.uniform(0.74, 1.26))
+    stops = [s / stops[-1] for s in stops]
+    seams = [round(i * sides / gores + rng.uniform(-6, 6)) % sides for i in range(gores)]
+    piece_of = [sum(i >= s for s in seams) % gores for i in range(sides)]
+    slack = [[rng.uniform(0.8, 4.2) for _ in range(gores)] for _ in range(count)]
+    drift = Vector([rng.uniform(-40, 40) for _ in range(3)])
+    bm = bmesh.new()
+    layer = bm.loops.layers.uv.new("UVMap")
+    rows, highs = [], []
+    # Each bay: up over the hoop, then across the paper.
+    levels = []
+    for n in range(count):
+        a, b = stops[n], stops[n + 1]
+        hoop = 1.5 / 1060
+        levels += [(a - hoop, None, n), (a + hoop, None, n)] if n else [(a, None, 0)]
+        levels += [(a + hoop + (b - a - 2 * hoop) * k / steps, k / steps, n) for k in range(1, steps)]
+    levels.append((1.0, None, count - 1))
+    for t, across, n in levels:
+        t = min(max(t, 0), 1)
+        r, z = outline(t)
+        row = []
+        for i in range(sides):
+            turn = 2 * math.pi * i / sides
+            way = Vector((math.cos(turn), math.sin(turn), 0))
+            at = way * 3.1 + Vector((0, 0, z * 0.011)) + drift
+            # The whole shade is not quite round, and the paper cockles where it dried.
+            out = r * (1 + 0.03 * noise.noise(at * 0.5)) + 6.5 * noise.noise(Vector((way.x * 1.3, way.y * 1.3, z * 0.004 + seed)))
+            if across is not None:
+                k = i / sides * gores
+                sag = slack[n][int(k)] * (0.55 + 0.45 * math.sin(math.pi * (k % 1)))
+                out -= sag * math.sin(math.pi * across)
+                out += math.sin(math.pi * across) * (2.2 * noise.noise(at * 2.1) + 1.4 * noise.noise(at * 5.3))
+            else:
+                out += 0.5
+            row.append(bm.verts.new((mm(out * way.x), mm(out * way.y), mm(z + (3.4 * noise.noise(at * 0.45 + Vector((0, 0, n * 0.35))) * min(1, 8 * t, 8 - 8 * t) if 0 < t < 1 else 0)))))
+        rows.append(row)
+        highs.append(z)
+    hoops = {j for j, (a, b) in enumerate(zip(levels, levels[1:])) if a[1] is None and b[1] is None}
+    long = 0.0
+    for j in range(len(rows) - 1):
+        r0 = outline(min(max(levels[j][0], 0), 1))[0]
+        step = math.dist((r0, highs[j]), (outline(min(max(levels[j + 1][0], 0), 1))[0], highs[j + 1])) / 1000
+        for i in range(sides):
+            k = (i + 1) % sides
+            face = bm.faces.new((rows[j][i], rows[j][k], rows[j + 1][k], rows[j + 1][i]))
+            face.material_index = 1 if j in hoops or i in seams else 0
+            # Each strip is its own piece of paper.
+            piece = piece_of[i]
+            for loop, (u, v) in zip(face.loops, ((i, 0), (i + 1, 0), (i + 1, 1), (i, 1))):
+                loop[layer].uv = (mm(2 * math.pi * u / sides * r0) + piece * 0.317, long + step * v + piece * 0.571)
+        long += step
+    obj = _object(name, bm, paper)
+    obj.data.materials.append(ribs)
+    obj.data.shade_smooth()
+    return obj
 
 
 def _open_shade(name, outside, wall, material, at, sides=64):
@@ -53,30 +123,41 @@ def _rose(material, radius=52, depth=24):
 )
 def floor_lamp_paper(item):
     w, _, h = item.size
-    paper, wood = slot("shade", "paper"), slot("legs", "oak-light")
-    low, r = 440, w / 2
+    paper, ribs, wood = slot("shade", "paper"), slot("ribs", "paper"), slot("legs", "oak-light")
+    low, r = 440, w / 2 - 9
 
     def outline(t):
         # Narrow at both ends, fullest just above the middle.
         swell = math.sin(math.pi * (0.2 + 0.62 * t**0.95)) ** 0.8
         return 24 + (r - 24) * swell, low + (h - low) * t
 
-    lathe("shade", _ribbed(outline, 44), (0, 0, 0), paper, sides=56)
+    _lantern("shade", outline, 38, paper, ribs, seed=6)
     for name, t in (("low", 0), ("high", 1)):
         ring, z = outline(t)
         z += 5 if t == 0 else -5
-        circle = [(ring * math.cos(a), ring * math.sin(a), z) for a in (2 * math.pi * i / 48 for i in range(48))]
-        tube(f"hoop-{name}", circle, 5, wood, closed=True, sides=8, curved=False)
+        circle = [(ring * math.cos(a), ring * math.sin(a), z) for a in (2 * math.pi * i / 64 for i in range(64))]
+        tube(f"hoop-{name}", circle, 5, wood, closed=True, sides=12, curved=False)
+    # A cross bar holds the top open, and the flex hangs from its middle.
+    ring = outline(1)[0]
+    for turn in (0.35, 0.35 + math.pi / 2):
+        c, s = ring * math.cos(turn), ring * math.sin(turn)
+        rod(f"bar{turn:.1f}", (-c, -s, h - 8), (c, s, h - 8), wood, 3, edge=0.5, sides=10)
     ring = outline(0)[0]
     # Three legs meet in a hub and carry on up to hold the lower hoop.
-    cylinder("hub", 30, 26, (0, 0, 362), wood, edge=5)
+    lathe("hub", [(0, 0), (25, 0), (30, 4), (31, 13), (30, 22), (25, 26), (0, 26)], (0, 0, 362), wood, sides=40)
     for i in range(3):
         a = math.radians(90 + 120 * i)
         c, s = math.cos(a), math.sin(a)
-        rod(f"leg{i}", (205 * c, 205 * s, 0), (22 * c, 22 * s, 380), wood, 9, 14)
-        rod(f"arm{i}", (18 * c, 18 * s, 374), ((ring - 2) * c, (ring - 2) * s, low + 6), wood, 7, 6)
+        rod(f"leg{i}", (205 * c, 205 * s, 0), (22 * c, 22 * s, 380), wood, 8.5, 13, sides=24, edge=2.5)
+        rod(f"arm{i}", (18 * c, 18 * s, 374), ((ring - 2) * c, (ring - 2) * s, low + 6), wood, 6.5, 5.5)
     rod("stem", (0, 0, 380), (0, 0, 880), wood, 8)
-    _bulb((0, 0, 930), paper, 36)
+    cord = slot("cord", "lacquer-warm")
+    # It drops from the hub, lies slack on the floor and runs off behind, towards the wall.
+    path = [(10, 8, 366), (24, 16, 330), (34, 26, 240), (30, 34, 130), (36, 30, 40), (62, 14, 5), (108, -8, 3.2), (150, 22, 3.2), (150, 82, 3.2), (96, 118, 3.2), (24, 128, 3.2), (-46, 150, 3.2), (-92, 190, 3.2), (-110, 222, 3.2)]
+    tube("flex", path, 3, cord, sides=8)
+    # A foot switch part of the way along.
+    box("switch", (58, 24, 13), (24, 128, 0), cord, radius=5, rot=(0, 0, -4))
+    _bulb((0, 0, 930), slot("bulb", "paper"), 34)
     fit(item)
 
 

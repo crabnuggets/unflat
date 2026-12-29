@@ -5,6 +5,7 @@ import math
 import bmesh
 from mathutils import Vector
 
+from furniture._forms import follow
 from kit import _object, _vec, bevel, box, lathe, mm, rounded_rect, slab, smooth, uv
 
 
@@ -73,7 +74,7 @@ def sweep(name, points, width, depth, material, radius=None, up=(0, 0, 1), end=3
         ring = [centre + side * a + normal * b for a, b in _ring(w, d, corner, steps)]
         # Leaning legs are cut level with the floor.
         rings.append([Vector((p.x, p.y, max(p.z, 0))) for p in ring])
-    return loft(name, rings, material, grain, 50)
+    return follow(loft(name, rings, material, grain, 50), rings)
 
 
 def leg(name, top, foot, size, taper, material, radius=None, end=3):

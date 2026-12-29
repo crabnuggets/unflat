@@ -56,6 +56,7 @@ export const sampleDesign = Design.parse({
     spot('sofa', 'Sofa', 'sofa', [500, 1900], 270, ['sofa-linen-oak', 'sofa-oak-frame', 'sofa-modular-cream']),
     spot('coffee-table', 'Coffee table', 'coffee-table', [1650, 1900], 90, ['coffee-oak-round', 'coffee-plaster-pebble']),
     spot('rug', 'Living rug', 'rug', [1450, 1900], 90, ['rug-wool-cream', 'rug-jute-round']),
+    spot('floor-lamp', 'Floor lamp', 'floor-lamp', [430, 480], 0, ['floor-lamp-paper', 'floor-lamp-arc']),
     spot('dining-table', 'Dining table', 'dining-table', [2700, 4100], 0, ['dining-oak-rect', 'dining-oak-round']),
     spot('chair-1', 'Dining chair', 'dining-chair', [2300, 3650], 0, ['chair-papercord', 'chair-linen', 'chair-spindle']),
     spot('chair-2', 'Dining chair', 'dining-chair', [3100, 3650], 0, ['chair-papercord', 'chair-linen', 'chair-spindle']),
