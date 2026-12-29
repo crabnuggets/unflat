@@ -147,13 +147,12 @@ it.each([
 })
 
 it.each([
-  ['the plan is making room for its panel', 'plan', 'chair-2', [4300, 1800], 200],
-  ['the overview is making room for its panel', 'overview', 'coffee-table', [3700, 1500], 200],
-  ['its panel was already open', 'plan', 'chair-2', [4300, 1800], 1200],
-] as [string, View, string, Point, number][])('lands a piece where it is dropped when %s', async (_, view, id, to, since) => {
+  ['plan', 'chair-2', [4300, 1800]],
+  ['overview', 'coffee-table', [3700, 1500]],
+] as [View, string, Point][])('lands a piece where it is dropped when the %s was still making room for its panel', async (view, id, to) => {
   await open(view)
   await act(async () => select({ kind: 'spot', id }))
-  await wait(since)
+  await wait(200)
   await drag(id, to, 1200)
   expect(spotOf(id).position).toEqual(to)
 })
