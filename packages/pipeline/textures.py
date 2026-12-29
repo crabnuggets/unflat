@@ -179,6 +179,48 @@ def wool(size=2048, metres=0.64):
     write("wool", colour, relief, metres, shade=0.55 + 0.45 * gap)
 
 
+def boucle(size=2048, metres=0.34):
+    """Bouclé: a loose tangle of small curls of yarn, no two alike."""
+    rng = np.random.default_rng(21)
+    dot = size / metres / 1000  # pixels in a mm
+    height, tone = np.zeros((size, size)), np.ones((size, size))
+    reach = int(4.6 * dot)
+    dy, dx = np.mgrid[-reach : reach + 1, -reach : reach + 1] / dot
+    curls = []
+    for _ in range(90):
+        # An open ring, squashed and bent, that rises out of the cloth and dives back in.
+        r, squash, turn = rng.uniform(1.0, 2.5), rng.uniform(0.6, 1), rng.uniform(0, 6.283)
+        u, v = dx * np.cos(turn) + dy * np.sin(turn), (-dx * np.sin(turn) + dy * np.cos(turn)) / squash
+        angle = np.arctan2(v, u)
+        far = np.hypot(u, v) - r * (1 + 0.14 * np.sin(2 * angle + rng.uniform(0, 6)) + 0.09 * np.sin(3 * angle + rng.uniform(0, 6)))
+        yarn = rng.uniform(0.62, 0.95)
+        across = far / yarn
+        climb = 0.5 + 0.5 * np.cos(angle * rng.uniform(0.75, 1))
+        body = np.sqrt(np.clip(1 - across**2, 0, 1))
+        twist = np.sin(angle * r * 5.5 + across * 2.2)
+        curls.append(np.where(body > 0, body * (0.42 + 0.58 * climb) + 0.05 * twist * body, 0))
+    # Every spot is covered several times over, so no backing shows.
+    count = 15000
+    for n in range(count):
+        cy, cx = rng.integers(size, size=2)
+        spot = np.ix_((np.arange(-reach, reach + 1) + cy) % size, (np.arange(-reach, reach + 1) + cx) % size)
+        curl = curls[rng.integers(len(curls))]
+        rise = np.where(curl > 0, curl * rng.uniform(0.8, 1.05) + 0.25 * n / count, 0)
+        new = rise > height[spot]
+        height[spot] = np.where(new, rise, height[spot])
+        tone[spot] = np.where(new, rng.normal(1, 0.022), tone[spot])
+    fuzz, fibre = cloud(rng, size, 1.0), cloud(rng, size, 2.2, 0.8)
+    soft = blur(height, 1.3)
+    # Curls bunch up here and lie flat there.
+    bunch = cloud(rng, size, 38)
+    relief = (soft + 0.03 * fuzz + 0.03 * fibre + 0.1 * bunch) * 0.0014
+    gap = np.clip((soft - 0.45) / 0.65, 0, 1)
+    tone = tone * (0.9 + 0.1 * gap) * (1 + 0.018 * fuzz + 0.02 * fibre + 0.012 * cloud(rng, size, 120))
+    colour = (tone / tone.mean() * 0.95)[..., None] * np.ones(3)
+    colour *= 1 + (1 - tone / tone.mean())[..., None] * np.array([0.12, 0.03, -0.12])
+    write("boucle", colour, relief, metres, shade=0.76 + 0.24 * gap)
+
+
 def paint(size=2048, metres=1.8):
     """Emulsion rolled on by hand over skimmed plaster: a fine stipple on a wall that is not quite flat."""
     rng = np.random.default_rng(5)
@@ -299,7 +341,7 @@ def planks(sources, size=2048, metres=2.28, rows=12):
 
 
 if __name__ == "__main__":
-    drawn, cut = [linen, wool, paint, paper], [oak, planks]
+    drawn, cut = [linen, wool, boucle, paint, paper], [oak, planks]
     parser = argparse.ArgumentParser()
     parser.add_argument("names", nargs="*")
     parser.add_argument("--sources", type=Path)

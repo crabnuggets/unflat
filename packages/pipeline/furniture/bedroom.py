@@ -2,7 +2,8 @@
 
 import math
 
-from furniture._bedding import dress, soft_pillow
+from furniture._bedding import dress
+from furniture._cloth import cover, knead, scatter
 from furniture._joinery import carcass, drawers, leg, pot, rect_top, round_top, sweep
 from kit import box, cushion, cylinder, furniture, lathe, slot, tube
 
@@ -93,7 +94,8 @@ def bed_queen_linen(item):
     each = w / panels
     for i in range(panels):
         x = (i - (panels - 1) / 2) * each
-        cushion(f"panel{i}", (each + 2, 74, h - 270), (x, back - 77, 270), fabric, radius=30, puff=11, cuts=4)
+        panel = cushion(f"panel{i}", (each + 2, 74, h - 270), (x, back - 77, 270), fabric, radius=30, puff=11, cuts=9)
+        knead(panel, 2.5, seed=i + 1, across=140)
     rail = 66
     for s in (-1, 1):
         box(f"side{s}", (rail, d - 114, rail_top - foot), (s * (w - rail) / 2, -5, foot), fabric, radius=22, segments=5)
@@ -138,15 +140,22 @@ def daybed_oak(item):
         box(f"slat{i}", (26, 12, h - 72 - base - rail + 8), (x, y_back, base + rail - 4), wood, radius=4, grain="z", segments=1)
     box("deck", (w - 56, d - 52, 18), (0, -4, base + 60), wood, radius=0)
     top = 400
-    cushion("mattress", (1900, 906, top - base - 78), (0, -5, base + 78), fabric, radius=38, puff=7, cuts=10)
+    high = top - base - 78
+    cover("mattress", (1888, 888, high), (0, -5, base + 78), fabric, filling=(1882, 882, high - 5), step=17, corner=24, cut=30, crown=0.12, dome=4, lumps=0.05,
+          loose=0.004, seam_pull=0.008, sat=0.1, cord=3.2, under=True, crease=1.6, pucker=2.4, seed=15, steps=350, press=[(-260, -120, 260, 9), (420, -90, 220, 7)],
+          limits=[*[((s * 947, 0, 0), (-s, 0, 0)) for s in (-1, 1)], *[((0, s * 447, 0), (0, -s, 0)) for s in (-1, 1)]], hide=lambda at: at.z < 1 - high / 2 and abs(at.x) < 880 and abs(at.y) < 390)
     for i in (-1, 0, 1):
-        cushion(f"back{i}", (606, 150, 300), (i * 612, y_back - 100, top - 6), fabric, radius=58, puff=20, rot=(-8, 0, 0), cuts=9)
+        up = 284
+        cover(f"back{i}", (598, up, 130), (i * 610, y_back - 102, top + 10 + up / 2 - 65), fabric, rot=(81 - i, 0, i * 1.2), filling=(590, up - 8, 118), step=12, corner=34,
+              cut=(40, 46, 36)[i + 1], crown=0.42 + 0.05 * i, dome=2.8, lumps=0.13, sat=0.12, loose=0.003, seam_pull=0.008, press=[(60 * i - 30, 20, 130, 14)], cord=3.2,
+              under=True, crease=2, pucker=2.6, seed=23 + i * 4, steps=400, floor=-78,
+              limits=[*[((s * 304, 0, 0), (-s, 0, 0)) for s in (-1, 1)], ((0, -up / 2 - 2, 0), (0, 1, 0)), ((0, up / 2 + 4, 0), (0, -1, 0))])
     for s in (-1, 1):
-        r, half = 88, 330
-        roll = [(0, -half), (r * 0.62, -half + 4), (r * 0.9, -half + 18), (r, -half + 46)]
-        roll += [(r * 1.02, 0)] + [(a, -b) for a, b in reversed(roll)]
-        lathe(f"bolster{s}", roll, (s * (950 - r), -108, top + r - 5), accent, sides=28, rot=(90, 0, 0))
-    soft_pillow("scatter", (480, 300, 120), (-560, 110, top), accent, lean=58, turn=12, cuts=16)
+        r, long = 92, 640
+        cover(f"bolster{s}", (2 * r, 2 * r, long), (s * (946 - r), -112, top + r - long / 2 + 2), accent, rot=(90, 0, s * 1.5), filling=(2 * r - 4, 2 * r - 4, long - 6),
+              step=11, corner=22, cut=r, plan=r, crown=0.02, lumps=0.02, sat=0, loose=0.006, seam_pull=0.01, hang=0.5, cord=3, under=True, crease=1.8, pucker=3, seed=33 + s,
+              steps=350, limits=[((0, -r, 0), (0, 1, 0)), ((0, 0, long / 2 + 6), (0, 0, -1))])
+    scatter("scatter", (480, 310, 150), (-520, 60, top + 14), accent, rot=(56, 0, 12), seed=4, chop=9)
 
 
 @furniture(

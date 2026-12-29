@@ -532,31 +532,46 @@ def rug_wool_cream(item):
 def rug_jute_round(item):
     w, _, h = item.size
     jute = slot("rug", "jute")
-    count = 34
-    pitch = w / 2 / count
+    # Flat plaits sewn into a round. Each strand comes up at one side, crosses to the middle and dives under the next.
+    rng = random.Random(4)
+    count = 28
+    pitch = (w / 2 - 6) / count
     bm = bmesh.new()
+    layer = bm.loops.layers.uv.new("UVMap")
     for ring in range(count):
         middle = pitch * (ring + 0.5)
-        steps = max(10, 2 * round(math.pi * middle / 44))
-        loops = []
-        for off, z in ((-0.5, 0), (-0.27, 0.8), (0.27, 0.8), (0.5, 0)):
-            loop = []
-            for i in range(steps):
-                a = 2 * math.pi * (i + (ring % 2) * 0.5) / steps
-                # Strands cross over each other, so each side of the braid rises in turn.
-                over = 1 if (i % 2 == 0) == (off > 0) else -1
-                r = middle + pitch * off
-                rise = h * (z + (0.2 if over > 0 else -0.18) * (z > 0)) if z else h * 0.25
-                if z:
-                    r += pitch * 0.13 * over * (1 if off > 0 else -1)
-                loop.append(bm.verts.new((mm(r * math.cos(a)), mm(r * math.sin(a)), mm(rise))))
-            loops.append(loop)
-        for a, b in zip(loops, loops[1:]):
-            for i in range(steps):
-                j = (i + 1) % steps
-                bm.faces.new((a[i], b[i], b[j], a[j]))
-    uv(smooth(_object("braid", bm, jute), 180), "x")
-    lathe("base", [(0, 0), (w / 2 - 6, 0), (w / 2 - 1, 1.5), (w / 2, h * 0.3), (0, h * 0.3)], (0, 0, 0), jute, sides=96)
+        steps = max(5, round(2 * math.pi * middle / 31))
+        long = 2 * math.pi * middle / steps
+        start = rng.uniform(0, 6.283)
+        for n in range(steps):
+            for side in (-1, 1):
+                along = (n + (0.5 if side > 0 else 0) + rng.uniform(-0.07, 0.07)) * long
+                lean, half = 0.62 + rng.uniform(-0.08, 0.08), long * rng.uniform(0.9, 1.02)
+                wide, high = pitch * rng.uniform(0.3, 0.35), h * rng.uniform(0.94, 1.08)
+                u0, v0 = rng.uniform(0, 1), rng.uniform(0, 1)
+                grid = []
+                for i in range(4):
+                    p = i / 1.5 - 1
+                    row = []
+                    for k in range(4):
+                        q = k / 1.5 - 1
+                        # Fullest near the edge of the plait, and lowest where it goes under the other strand.
+                        x = p * half
+                        y = q * wide * (1 - 0.35 * abs(p) ** 3)
+                        a = start + (along + x * math.cos(lean) - y * math.sin(lean) * 0.8) / middle
+                        r = middle + side * (pitch * 0.2 - x * math.sin(lean) * 0.62 - y * math.cos(lean) * 0.8)
+                        z = high * (0.36 + 0.64 * math.cos(p * 1.35) ** 0.8 * (1 - 0.55 * abs(q) ** 2.2))
+                        row.append((bm.verts.new((mm(r * math.cos(a)), mm(r * math.sin(a)), mm(z))), (u0 + mm(x), v0 + mm(y))))
+                    grid.append(row)
+                for i in range(3):
+                    for k in range(3):
+                        quad = [grid[i][k], grid[i + 1][k], grid[i + 1][k + 1], grid[i][k + 1]]
+                        face = bm.faces.new([v for v, _ in (quad if side < 0 else quad[::-1])])
+                        for loop, (_, spot) in zip(face.loops, quad if side < 0 else quad[::-1]):
+                            loop[layer].uv = spot
+    braid = _object("braid", bm, jute)
+    braid.data.shade_smooth()
+    lathe("base", [(0, 0), (w / 2 - 8, 0), (w / 2 - 3, 1.5), (w / 2 - 4, h * 0.42), (0, h * 0.42)], (0, 0, 0), jute, sides=96)
     fit(item)
 
 

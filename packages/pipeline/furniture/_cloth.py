@@ -103,7 +103,7 @@ def _colours(pairs, count):
     return [np.array(g) for g in groups.values()]
 
 
-def _filling(size, corner, crown, slump, lumps, sat, dome, seed, flat, sink, press):
+def _filling(size, corner, crown, slump, lumps, sat, dome, seed, flat, sink, press, plan):
     """Returns a function giving how far each point is inside the filling, and which way is out."""
     half = np.array(size) / 2
     r = min(corner, half.min() * 0.95)
@@ -134,6 +134,8 @@ def _filling(size, corner, crown, slump, lumps, sat, dome, seed, flat, sink, pre
         # The sides bulge a little too.
         side = np.clip(1 - (q[:, 2] / half[2]) ** 2, 0, 1) * crown * 0.09
         q[:, :2] /= 1 + side[:, None]
+        if plan:
+            return _round(q, half, min(plan, half[:2].min()), r)
         out = np.abs(q) - (half - r)
         most = np.maximum(out, 0)
         length = np.linalg.norm(most, axis=1)
@@ -146,10 +148,27 @@ def _filling(size, corner, crown, slump, lumps, sat, dome, seed, flat, sink, pre
     return depth
 
 
+def _round(q, half, plan, r):
+    """How far points are inside a filling whose outline seen from above has corners of radius `plan`."""
+    out = np.abs(q[:, :2]) - (half[:2] - plan)
+    most = np.maximum(out, 0)
+    length = np.linalg.norm(most, axis=1)
+    inside = out.max(axis=1)
+    side = np.where(length > 0, most.T / np.maximum(length, 1e-9), (out == inside[:, None]).T.astype(float)).T
+    # The same again, between the wall of that outline and the top or bottom.
+    edge = np.stack([np.where(length > 0, length, inside) - plan + r, np.abs(q[:, 2]) - (half[2] - r)], axis=1)
+    most = np.maximum(edge, 0)
+    length = np.linalg.norm(most, axis=1)
+    inside = edge.max(axis=1)
+    lean = np.where(length > 0, most.T / np.maximum(length, 1e-9), (edge == inside[:, None]).T.astype(float)).T
+    way = np.column_stack([side * lean[:, :1], lean[:, 1]]) * np.where(q < 0, -1.0, 1.0)
+    return np.where(length > 0, length, inside) - r, way
+
+
 def cover(name, size, at, material, *, rot=(0, 0, 0), filling=None, step=11, corner=45, crown=0.22, slump=0.0,
           lumps=0.05, loose=0.02, seam_pull=0.03, limits=(), hang=1.0, steps=700, seed=1, band=None, hide=None, dome=2.4,
           ridge=2.6, sat=0.0, floor=None, pin=None, cord=0.0,
-          under=False, cut=None, crease=0.0, pucker=0.0, sink=(0, 0, 0), press=()):
+          under=False, cut=None, plan=None, crease=0.0, pucker=0.0, sink=(0, 0, 0), press=()):
     """A cushion. `size` is how the cover is cut, before filling, and `at` is the middle of its underside.
 
     `filling` is the size of what is inside, `crown` how much it swells in the middle and `dome` how
@@ -159,6 +178,7 @@ def cover(name, size, at, material, *, rot=(0, 0, 0), filling=None, step=11, cor
     out by their middle as cut, since no one sees the underside. `pin` picks the points stapled to the frame.
     `cord` is the radius of piping sewn into the seams on the +Z side, and `under` adds it on the -Z side
     too; 0 is a plain seam. `cut` is how round the corners of the panels are, if not as round as the filling.
+    `plan` rounds the filling too, seen from above, for round seats and bolsters. Give `cut` the same radius.
     `crease` and `pucker` are the depths in mm of the fine marks that washed cloth keeps and of the gathers
     beside a seam. Both are finer than the solver's grid can fold by itself. `sink` moves the filling, so that
     a cover fixed to a frame can run on past its edge. `press` is where something leans on the top, as
@@ -177,7 +197,7 @@ def cover(name, size, at, material, *, rot=(0, 0, 0), filling=None, step=11, cor
     # Nothing is sewn perfectly evenly, and an even start would settle into an even shape.
     p += np.array([noise.noise_vector(Vector(v) * 0.011 + drift) for v in p]) * 5
     inner = filling or [s - 6 for s in size]
-    depth = _filling(inner, corner, crown, slump, lumps, sat, dome, seed, under, sink, press)
+    depth = _filling(inner, corner, crown, slump, lumps, sat, dome, seed, under, sink, press, plan)
     turn = Euler([math.radians(a) for a in rot]).to_matrix().inverted()
     pull = np.array(turn @ Vector((0, 0, -9810 * hang)))
     planes = [(np.array(o, float), np.array(n, float) / np.linalg.norm(n)) for o, n in limits]
@@ -307,6 +327,17 @@ def scatter(name, size, at, material, *, rot=(0, 0, 0), seed=1, chop=24, step=6)
     for v in obj.data.vertices:
         v.co.y += mm(d / 2)
     return place(obj, at, rot)
+
+
+def knead(obj, deep, seed=1, across=170):
+    """Push firm upholstery in and out by up to about `deep` mm, as hand-packed stuffing sits."""
+    drift = Vector([random.Random(seed).uniform(-50, 50) for _ in range(3)])
+    obj.data.update()
+    moves = [v.normal * mm(deep) * (noise.noise(v.co * 1000 / across + drift) + 0.35 * noise.noise(v.co * 3000 / across + drift)) for v in obj.data.vertices]
+    for v, move in zip(obj.data.vertices, moves):
+        v.co += move
+    obj.data.update()
+    return obj
 
 
 def _crumple(bm, seams, crease, pucker, drift):

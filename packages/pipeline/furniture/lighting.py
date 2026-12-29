@@ -14,18 +14,6 @@ from kit import _object, box, cylinder, furniture, lathe, mm, slot, tube
 from furniture._forms import fit, flow, rod
 
 
-def _ribbed(outline, ribs, sink=2.2, steps=4):
-    """Lantern profile: paper pulled tight between hoops, dipping by `sink` mm between them.
-
-    `outline(t)` gives (radius, height) in mm from the bottom (t = 0) to the top (t = 1).
-    """
-    points = []
-    for i in range(ribs * steps + 1):
-        r, z = outline(i / (ribs * steps))
-        points.append((r - sink * math.sin(math.pi * (i % steps) / steps), z))
-    return points
-
-
 def _lantern(name, outline, count, paper, ribs, seed, gores=8, sides=144, steps=6):
     """A lantern of washi over bamboo hoops, made by hand: hoops a little uneven, paper slack between them.
 
@@ -283,14 +271,14 @@ def table_lamp_mushroom(item):
 def pendant_paper_globe(item):
     w, _, h = item.size
     paper, cord, rose = slot("shade", "paper"), slot("cord", "metal-black"), slot("rose", "lacquer-white")
-    r, tall = w / 2, 556
+    r, tall = w / 2 - 8, 556
     start = math.asin(62 / r)
 
     def outline(t):
         a = start + (math.pi - 2 * start) * t
         return r * math.sin(a), -h + tall / 2 - tall / 2 * math.cos(a) / math.cos(start)
 
-    lathe("shade", _ribbed(outline, 34, sink=2.6), (0, 0, 0), paper, sides=64)
+    _lantern("shade", outline, 30, paper, slot("ribs", "paper"), seed=11, gores=10, sides=120, steps=5)
     ring, top = outline(1)
     for z in (top - 2, -h + 3):
         circle = [(ring * math.cos(a), ring * math.sin(a), z) for a in (2 * math.pi * i / 32 for i in range(32))]
@@ -300,8 +288,9 @@ def pendant_paper_globe(item):
         tube(f"spreader{s}", [(0, 0, top + 34), (s * ring * 0.7, 0, top + 20), (s * ring, 0, top - 2)], 1.6, cord, sides=8)
     rod("cord", (0, 0, -20), (0, 0, -560), cord, 2.8, sides=10, edge=0.5)
     lathe("holder", [(0, 0), (19, 0), (19, 44), (12, 58), (0, 58)], (0, 0, -586), cord, sides=24)
-    _bulb_down((0, 0, -620), paper, 38)
+    _bulb_down((0, 0, -620), slot("bulb", "paper"), 38)
     _rose(rose)
+    fit(item)
 
 
 def _bulb_down(at, material, radius):
