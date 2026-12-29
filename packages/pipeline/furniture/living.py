@@ -566,8 +566,8 @@ def rug_jute_round(item):
                 for i in range(3):
                     for k in range(3):
                         quad = [grid[i][k], grid[i + 1][k], grid[i + 1][k + 1], grid[i][k + 1]]
-                        face = bm.faces.new([v for v, _ in (quad if side < 0 else quad[::-1])])
-                        for loop, (_, spot) in zip(face.loops, quad if side < 0 else quad[::-1]):
+                        face = bm.faces.new([v for v, _ in (quad if side > 0 else quad[::-1])])
+                        for loop, (_, spot) in zip(face.loops, quad if side > 0 else quad[::-1]):
                             loop[layer].uv = spot
     braid = _object("braid", bm, jute)
     braid.data.shade_smooth()

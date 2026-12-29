@@ -394,7 +394,7 @@ def art_plaster(item):
         z = 14 + (h - 28) * j / up
         line = [(-w / 2 + 14 + (w - 28) * i / across, z) for i in range(across + 1)]
         # The plaster thins out where it meets the frame, or every ridge would show as a tooth along the oak.
-        rows.append([(x, -10 - height(x, z) * min(1, (min(w / 2 - 14 - abs(x), z - 14, h - 14 - z) + 6) / 40), z) for x, z in line])
+        rows.append([(x, -11.2 - height(x, z) * min(1, (min(w / 2 - 14 - abs(x), z - 14, h - 14 - z) + 6) / 40), z) for x, z in line])
     sheet("relief", rows, plaster)
 
 
