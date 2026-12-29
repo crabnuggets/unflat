@@ -10,7 +10,8 @@
     "dev": "pnpm --filter web dev",
     "build": "pnpm --filter web build",
     "start": "pnpm --filter web start",
-    "import": "pnpm --filter web run import",
+    "export": "pnpm --filter web run export",
+    "load": "pnpm --filter web run load",
     "test": "pnpm --filter web test",
     "typecheck": "pnpm --filter web typecheck"
   }

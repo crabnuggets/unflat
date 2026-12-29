@@ -8,7 +8,7 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
  * Git worktrees share the main checkout's data, because `data/` is not in Git and deleting a
  * worktree would delete anything saved in it.
  */
-function mainCheckout() {
+export function mainCheckout() {
   try {
     const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
       cwd: repo,

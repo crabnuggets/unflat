@@ -94,10 +94,10 @@ apps/web/src/model/   Flats, designs and furniture: the format, and the rules fo
 apps/web/src/scene/   Turns a design into a Pascal scene, plus the camera and lighting
 apps/web/src/state/   The open design, undo and saving
 apps/web/src/ui/      Panels and controls
-apps/web/server/      Storage, the API, importing and the MCP server
+apps/web/server/      Storage, the API, backups and the MCP server
 packages/pipeline/    Blender scripts that build the furniture
 .claude/skills/       Instructions for making furniture and for mood boards
 data/                 Floor plan, photos, mood boards, models, database (not in Git)
 ```
 
-`data/` is not in Git, so it needs its own backup.
+`data/` is not in Git. `pnpm export` copies what the scripts cannot rebuild to a private repo. Never sync `data/` itself with something like Google Drive: copying the database while it is in use can corrupt it.
