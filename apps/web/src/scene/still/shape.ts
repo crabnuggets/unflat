@@ -38,7 +38,8 @@ export function shapeOf({ position, normal, uv, index, groups }: RawMesh): Shape
   geometry.setAttribute('position', new BufferAttribute(position, 3))
   if (index) geometry.setIndex(new BufferAttribute(index, 1))
   const total = Math.floor((index?.length ?? position.length / 3) / 3)
-  const bvh = new MeshBVH(geometry, { strategy: SAH, targetLeafSize: 4, indirect: true, setBoundingBox: false })
+  // The shader remembers 28 turnings on its way down.
+  const bvh = new MeshBVH(geometry, { strategy: SAH, maxDepth: 28, targetLeafSize: 4, indirect: true, setBoundingBox: false })
   const tree = bvh as unknown as { _roots: ArrayBuffer[]; _indirectBuffer: Uint32Array | Uint16Array }
   const order = tree._indirectBuffer
   const groupOf = new Uint32Array(total)

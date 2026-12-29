@@ -319,7 +319,7 @@ export class Tracer {
         run += t.area / area
         shadeData[(first + k) * 12 + 3] = run
       })
-      const through = pieces.find((p) => p.lamp === i)?.looks.find((l) => l.through > 0)?.through ?? 0
+      const through = Math.max(0, ...pieces.filter((p) => p.lamp === i).flatMap((p) => p.looks.map((l) => l.through)))
       lampData.set([...bulb.at.toArray(), bulb.radius, ...bulb.power, area], i * 12)
       lampWords.set([Math.max(first, 0), own.length], i * 12 + 8)
       lampData[i * 12 + 10] = through
@@ -493,7 +493,7 @@ export class Tracer {
     })
   }
 
-  /** The light falling on what the picture shows, as if everything in it were white: its middle value and colour. */
+  /** The light falling on what the picture shows, as if everything in it were white: its middle value and colour. Null if there is none. */
   async meter() {
     if (!this.target || this.runs < 1) return null
     this.prepare()
@@ -517,7 +517,8 @@ export class Tracer {
     // The colour comes from the middle half, so neither a patch of sun nor a dark corner decides it.
     const middle = blocks.slice(blocks.length >> 2, Math.ceil(blocks.length * 0.75))
     const color = [0, 1, 2].map((i) => middle.reduce((sum, b) => sum + b[i]!, 0) / middle.length) as Rgb
-    return { middle: brightness(blocks[blocks.length >> 1]!), color }
+    const half = brightness(blocks[blocks.length >> 1]!)
+    return half > 0 && Math.min(...color) > 0 ? { middle: half, color } : null
   }
 
   dispose() {

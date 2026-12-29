@@ -111,7 +111,11 @@ export function Still({ flat, design, minutes }: { flat: Flat; design: Design; m
         hide()
         s.loading = true
         const { flat, design } = now.current
-        void shaped(pieces).then((ready) => s.tracer.setModel(modelOf(ready, flat, design), quality === 'high' ? 2048 : 1024)).then(
+        const load = async () => {
+          const ready = await shaped(pieces)
+          if (state.current === s) await s.tracer.setModel(modelOf(ready, flat, design), quality === 'high' ? 2048 : 1024)
+        }
+        void load().then(
           () => {
             s.model = next
             s.failed = false
@@ -173,6 +177,7 @@ export function Still({ flat, design, minutes }: { flat: Flat; design: Design; m
       s.canvas.dataset.runs = `${runs}`
       if (s.exposure <= 0 && runs === 4) {
         const seen = await s.tracer.meter()
+        // Without any light, as in a closed store room, the quick view is of more use than a black picture.
         if (!seen || !current()) return
         const evening = skyAt(now.current.flat, now.current.minutes).height < 0
         s.exposure = (evening ? 0.6 : 0.76) / seen.middle

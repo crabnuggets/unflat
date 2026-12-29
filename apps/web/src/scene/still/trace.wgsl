@@ -757,7 +757,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     if (s.lamp >= 0 && s.through > 0.0) {
       let l = lamps[s.lamp];
       // The eye picks out the bulb behind the paper more than the room does.
-      let glow = lamp_glow(l, s.at, s.flat_normal, select(0.16, 0.11, straight)) * mix(vec3f(1.0), s.color / max(s.color.r, 0.05), 0.6);
+      let glow = lamp_glow(l, s.at, s.flat_normal, select(0.16, 0.11, straight)) * mix(vec3f(1.0), s.color / max(max(s.color.r, max(s.color.g, s.color.b)), 0.05), 0.6);
       var weight = 1.0;
       if (!straight && l.count > 0u) {
         let pdf = l.power.g / max(lamp_total(), 1e-9) * (1.0 - scene.by_window) * 0.5 * hit.t * hit.t / (l.area * max(dot(s.flat_normal, -way), 1e-3));
