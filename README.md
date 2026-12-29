@@ -45,13 +45,25 @@ Afterwards ask for changes, such as "make it warmer", or give it a second board 
 
 ## Bring in your own flat
 
-Ask Claude Code to read your floor plan and write it as JSON, then import the file:
+Ask Claude Code to read your floor plan and write it as JSON, then load the file:
 
 ```
-pnpm import data/flats/my-flat.json
+pnpm load data/flats/my-flat.json
 ```
 
-[`schema.ts`](apps/web/src/model/schema.ts) describes the format and [`sample.ts`](apps/web/server/sample.ts) is a small example. Check the rooms against the dimensions printed on the plan. The same command imports a design.
+[`schema.ts`](apps/web/src/model/schema.ts) describes the format and [`sample.ts`](apps/web/server/sample.ts) is a small example. Check the rooms against the dimensions printed on the plan. The same command loads a design. Do not type `pnpm import`: that is a command of pnpm itself, and it deletes `pnpm-lock.yaml`.
+
+## Back up your flat
+
+Your flat, designs, mood boards and the furniture you add by size are only in `data/`, which is not in Git because this repo is public. Make a **private** repo called `unflat-data` next to this one, then run:
+
+```
+pnpm export
+```
+
+Commit and push that repo afterwards. To use another folder, run `pnpm export <folder>`. Exporting never deletes files from the folder, so remove a deleted design's file yourself.
+
+To load the backup on another computer, clone both repos and run `pnpm load ../unflat-data`. Add `--replace` to overwrite designs that are already there, or to bring back ones you deleted. Then [build the furniture](#build-the-furniture). Load first, because building keeps the shop links and prices that come with the backup. Nothing merges two versions of a design, so change designs on one computer at a time.
 
 ## Build the furniture
 

@@ -5,7 +5,7 @@ A to-scale 3D model of a BTO flat for planning interiors. See [README.md](README
 ## Do not
 
 - Delete, reset or overwrite anything in `data/` unless asked. It is not in Git, so it cannot be restored from there.
-- Test with the `unflat` MCP tools or `pnpm import` on the user's data. Both write to it. Set `UNFLAT_DATA` to a temporary folder first.
+- Test with the `unflat` MCP tools or `pnpm load` on the user's data. Both write to it. Set `UNFLAT_DATA` to a temporary folder first. Give `pnpm export` a temporary folder too, or it writes to the user's backup.
 - Put floor plans, photos, addresses or anything else from `data/` in commits, issues or pull requests. This repo is public.
 - Fork or patch Pascal. Use its packages and plugin system. If they are not enough, stop and say so.
 - Change a furniture item's locked size to make it look right.

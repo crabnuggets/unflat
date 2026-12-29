@@ -68,13 +68,18 @@ export class Storage {
     return { design: Design.parse(JSON.parse(row.data as string)), version: row.version as number }
   }
 
+  /** Also true for a deleted design, because its row and ID are kept. */
+  hasDesign(id: string) {
+    return this.db.prepare('SELECT 1 FROM designs WHERE id = ?').get(id) !== undefined
+  }
+
   /** Save over version `base`, or create the design when `base` is 0. Returns the new version. */
   saveDesign(design: Design, base: number): number {
     const now = new Date().toISOString()
     // `designs` reads every row, so one that is not valid would keep the app from opening.
     const data = JSON.stringify(Design.parse(design))
     if (base === 0) {
-      if (this.db.prepare('SELECT 1 FROM designs WHERE id = ?').get(design.id))
+      if (this.hasDesign(design.id))
         throw new Conflict(`There is already a design called ${design.id}`)
       this.db
         .prepare(

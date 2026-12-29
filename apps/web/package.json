@@ -8,7 +8,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "start": "node server/start.ts",
-    "import": "node server/import.ts"
+    "export": "node server/export.ts",
+    "load": "node server/load.ts"
   },
   "dependencies": {
     "@fontsource-variable/familjen-grotesk": "6.0.1",
