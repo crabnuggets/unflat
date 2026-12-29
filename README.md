@@ -33,6 +33,16 @@ Start [Claude Code](https://claude.com/claude-code) in this folder and allow the
 
 Claude works on the design you have open. The app shows each change about a second after it is saved, and Undo takes it back. If the app is closed there is no undo, so ask Claude to make a copy first.
 
+## Start from a mood board
+
+Give Claude Code some pictures of a style you like and say "make a design from this mood board". It copies the design you have open, then gives the copy the colours, materials, furniture and lamps in the pictures. Your own design does not change. Say what to keep, such as the kitchen, or which rooms to do.
+
+Afterwards ask for changes, such as "make it warmer", or give it a second board and compare the two designs. The pictures are kept in `data/`.
+
+- Claude looks at its work by taking pictures of the app in Chrome or Edge, without opening a window. They show the rooms from above, so walk through at 8 pm to judge the lamps.
+- It can use any colour, on the materials and furniture that Unflat has. It tells you which pieces only stand in for something in the pictures.
+- The small pictures of the furniture options keep their usual colours.
+
 ## Bring in your own flat
 
 Ask Claude Code to read your floor plan and write it as JSON, then import the file:
@@ -57,13 +67,13 @@ To add a real piece from its listing, ask Claude Code to use the [model-furnitur
 
 ## Not built yet
 
-- Reading a mood board
 - Sharing a design with other people
 
 ## Docs
 
 - [Architecture](docs/architecture.md): glossary, decisions, data and sharing rules, and what to know about Pascal
 - [Making a furniture model](.claude/skills/model-furniture/SKILL.md)
+- [Making a design from a mood board](.claude/skills/mood-board/SKILL.md)
 - [Rules for coding agents](AGENTS.md)
 
 ## Accuracy
@@ -74,4 +84,4 @@ The floor plan is a starting point. Measure the flat after key collection before
 
 The code is released under the [MIT License](LICENSE). Third-party packages and 3D models keep their own licences.
 
-The oak, floorboard, linen, bouclé, jute and plaster textures are from [Poly Haven](https://polyhaven.com), released under CC0. The tile textures were made for this project.
+The oak, floorboard, herringbone, linen, bouclé, jute and plaster textures are from [Poly Haven](https://polyhaven.com), and the marble, terrazzo and steel ones are from [ambientCG](https://ambientcg.com). Both release them under CC0. The tile textures were made for this project.

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { type Finish, finishById } from '../model/finishes.ts'
+import { type Finish, finishOf } from '../model/finishes.ts'
 
 const chip = (f: Finish): CSSProperties => ({
   backgroundColor: f.color,
@@ -7,11 +7,13 @@ const chip = (f: Finish): CSSProperties => ({
 })
 
 export function Swatches(props: { label: string; value: string; choices: Finish[]; onChange: (finish: string) => void }) {
-  const { label, value, choices, onChange } = props
+  const { label, value, onChange } = props
+  const own = finishOf(value)
+  const choices = own && value.includes('#') ? [own, ...props.choices] : props.choices
   return (
     <fieldset className="swatches">
       <legend>
-        {label} <span className="quiet">{finishById.get(value)?.name}</span>
+        {label} <span className="quiet">{own?.name}</span>
       </legend>
       {choices.map((f) => (
         <label key={f.id} title={f.name}>

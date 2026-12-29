@@ -1,5 +1,5 @@
 import type { AnyNode, AnyNodeId, SceneMaterial, SceneMaterialId } from '@pascal-app/core'
-import { type Finish, FINISHES } from '../model/finishes.ts'
+import { type Finish, FINISHES, finishOf } from '../model/finishes.ts'
 import { bounds, contains, metres, onWall, wallAxes } from '../model/geometry.ts'
 import { baseHeight, type Items, itemOf } from '../model/layout.ts'
 import type { Design, Flat, Item, Opening, Point, Spot, Wall } from '../model/schema.ts'
@@ -17,7 +17,17 @@ export const sceneMaterials = Object.fromEntries(FINISHES.map((f) => [`mat_${f.i
   SceneMaterial
 >
 
-function material(finish: Finish): SceneMaterial {
+/** The materials of the finishes that a design has in a colour of its own. */
+export function recoloured(design: Design): SceneMaterial[] {
+  const used = [
+    design.doors,
+    ...Object.values(design.rooms).flatMap((room) => Object.values(room)),
+    ...design.spots.flatMap((spot) => Object.values(spot.finishes).flatMap((parts) => Object.values(parts))),
+  ]
+  return [...new Set(used)].filter((id) => id.includes('#')).flatMap((id) => finishOf(id) ?? []).map(material)
+}
+
+export function material(finish: Finish): SceneMaterial {
   const folder = `/textures/${finish.texture}`
   const repeat = 1 / (finish.tile ?? 1)
   return {

@@ -28,6 +28,7 @@ const reply = async <T>(work: () => T) => {
 }
 
 beforeEach(async () => {
+  location.search = ''
   storage = temporaryStorage()
   during = () => {}
   storage.saveFlat(sampleFlat)
@@ -142,4 +143,12 @@ it('opens a design with furniture added since the page opened', async () => {
   await store.openDesign('two')
   expect(get().items.has('shelf-wall')).toBe(true)
   expect(api.open).toHaveBeenLastCalledWith('two')
+})
+
+it('frames a room for a picture without marking the design as the one on screen', async () => {
+  vi.mocked(api.open).mockClear()
+  location.search = '?design=two&picture=living'
+  await store.load()
+  expect(get()).toMatchObject({ design: { id: 'two' }, selection: { kind: 'room', id: 'living' } })
+  expect(api.open).not.toHaveBeenCalled()
 })

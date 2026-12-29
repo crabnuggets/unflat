@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CEILINGS, choicesFor, DOORS, type Finish, FLOORS, WALLS } from './finishes.ts'
+import { among, CEILINGS, choicesFor, DOORS, type Finish, FLOORS, WALLS } from './finishes.ts'
 import { type Items, itemOf, normal, place, settle, standingOn } from './layout.ts'
 import { Design, type Flat, type Item, type Point, RoomFinish, Spot } from './schema.ts'
 
@@ -105,8 +105,8 @@ export const Change = z.discriminatedUnion('do', [
 export type Change = z.infer<typeof Change>
 
 function allowed(finish: string, choices: Finish[], where: string) {
-  if (!choices.some((f) => f.id === finish))
-    throw new Error(`${finish} is not a finish for ${where}. Use one of: ${choices.map((f) => f.id).join(', ')}`)
+  if (!among(choices, finish))
+    throw new Error(`${finish} is not a finish for ${where}. Use one of these, or one in another colour, such as ${choices[0]!.id}#7a4e33: ${choices.map((f) => f.id).join(', ')}`)
 }
 
 /** Applies every change in order, or throws and applies none. */

@@ -1,5 +1,6 @@
 # Personal data: floor plans, photos, models, local database
 /data/
+mood-boards/
 
 # Secrets
 .env
