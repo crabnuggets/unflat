@@ -1,4 +1,4 @@
-import type { Design, DesignSummary, Flat, Item, NewItem } from '../model/schema.ts'
+import type { Comment, CommentChange, Design, DesignSummary, Flat, Item, NewComment, NewItem } from '../model/schema.ts'
 
 export class SaveConflict extends Error {}
 
@@ -30,5 +30,9 @@ export const api = {
     call<{ version: number }>('PUT', `/api/designs/${design.id}`, { design, base }, leaving),
   remove: (id: string) => call('DELETE', `/api/designs/${id}`),
   restore: (id: string) => call<{ design: Design; version: number }>('POST', `/api/designs/${id}/restore`),
+  /** Every one of these gives all the comments of the design. */
+  comments: (design: string) => call<Comment[]>('GET', `/api/designs/${design}/comments`),
+  addComment: (design: string, comment: NewComment) => call<Comment[]>('POST', `/api/designs/${design}/comments`, comment),
+  changeComment: (id: string, change: CommentChange) => call<Comment[]>('POST', `/api/comments/${id}`, change),
   addItem: (item: NewItem) => call<Item>('POST', '/api/items', item),
 }

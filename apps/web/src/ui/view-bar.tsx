@@ -1,5 +1,5 @@
-import { Box, Footprints, Maximize, Square } from 'lucide-react'
-import { frame, selectedRoom, setView, useStore, type View, walkIn } from '../state/store.ts'
+import { Box, Footprints, Maximize, MessageSquarePlus, Square } from 'lucide-react'
+import { frame, placeComment, selectedRoom, setView, useStore, type View, walkIn } from '../state/store.ts'
 
 const VIEWS: { id: View; name: string; icon: typeof Box }[] = [
   { id: 'overview', name: 'Overview', icon: Box },
@@ -14,12 +14,18 @@ export function ViewBar() {
   const view = useStore((s) => s.view)
   const minutes = useStore((s) => s.minutes)
   const comparing = useStore((s) => s.comparison !== null)
+  const commenting = useStore((s) => s.commenting)
   if (comparing) return null
 
   const show = (next: View) => (next === 'walk' ? walkIn(selectedRoom()) : setView(next))
 
   return (
     <div className="view-bar">
+      {typeof commenting === 'string' && (
+        <p className="placing" role="status">
+          {commenting === 'placing' ? 'Click what you want to comment on' : 'Taking a picture of the view'}
+        </p>
+      )}
       <div className="views" role="group" aria-label="View">
         {VIEWS.map(({ id, name, icon: Icon }) => (
           <button type="button" key={id} aria-pressed={view === id} onClick={() => show(id)}>
@@ -47,6 +53,9 @@ export function ViewBar() {
           <output>{clock(minutes)}</output>
         </label>
       )}
+      <button type="button" className="add-comment" title="Add a comment (C)" aria-pressed={typeof commenting === 'string'} onClick={placeComment}>
+        <MessageSquarePlus size={17} aria-hidden="true" /> <span>Comment</span>
+      </button>
     </div>
   )
 }

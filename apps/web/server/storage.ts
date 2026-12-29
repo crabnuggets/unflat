@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Design, type DesignSummary, Flat, Item } from '../src/model/schema.ts'
+import { Comment, Design, type DesignSummary, Flat, Item, type NewComment } from '../src/model/schema.ts'
 
 export class NotFound extends Error {}
 
@@ -11,11 +12,15 @@ export class Conflict extends Error {}
 /** All loading and saving goes through here, so a cloud store can replace it. */
 export class Storage {
   readonly models: string
+  /** A picture of the view for each comment, named after it. */
+  readonly pictures: string
   private readonly db: DatabaseSync
 
   constructor(dir: string) {
     this.models = join(dir, 'models')
+    this.pictures = join(dir, 'comments')
     mkdirSync(this.models, { recursive: true })
+    mkdirSync(this.pictures, { recursive: true })
     // The app, the MCP server and imports are separate processes. One waits while another writes.
     this.db = new DatabaseSync(join(dir, 'unflat.db'), { timeout: 3000 })
     this.db.exec(`
@@ -27,6 +32,9 @@ export class Storage {
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, flat TEXT NOT NULL REFERENCES flats(id),
         data TEXT NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL, deleted_at TEXT
+      );
+      CREATE TABLE IF NOT EXISTS comments (
+        id TEXT PRIMARY KEY, design TEXT NOT NULL REFERENCES designs(id), data TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `)
@@ -110,6 +118,58 @@ export class Storage {
   restoreDesign(id: string) {
     this.db.prepare('UPDATE designs SET deleted_at = NULL WHERE id = ?').run(id)
     return this.design(id)
+  }
+
+  /** The comments on a design, in order. */
+  comments(design: string): Comment[] {
+    this.design(design)
+    return this.db
+      .prepare('SELECT data FROM comments WHERE design = ?')
+      .all(design)
+      .map((row) => Comment.parse(JSON.parse(row.data as string)))
+      .sort((a, b) => a.number - b.number)
+  }
+
+  addComment(design: string, { picture, ...input }: NewComment): Comment {
+    const id = randomUUID()
+    return this.atOnce(() => {
+      const number = Math.max(0, ...this.comments(design).map((c) => c.number)) + 1
+      const comment = Comment.parse({ ...input, id, design, number, state: 'open', replies: [], createdAt: new Date().toISOString() })
+      this.putComment(comment, false)
+      writeFileSync(join(this.pictures, `${id}.webp`), picture.split(',')[1]!, 'base64')
+      return comment
+    })
+  }
+
+  /** Changes the newest version of a comment, so the user and Claude can both reply at the same time. */
+  changeComment(id: string, change: (comment: Comment) => Comment): Comment {
+    return this.atOnce(() => {
+      const row = this.db.prepare('SELECT data FROM comments WHERE id = ?').get(id)
+      if (!row) throw new NotFound(`No comment called ${id}`)
+      const comment = change(Comment.parse(JSON.parse(row.data as string)))
+      this.putComment(comment, true)
+      return comment
+    })
+  }
+
+  /** Stores a comment as it is. One that is already here stays, unless told to replace it. */
+  putComment(comment: Comment, replace: boolean) {
+    this.db
+      .prepare(`INSERT OR ${replace ? 'REPLACE' : 'IGNORE'} INTO comments (id, design, data) VALUES (?, ?, ?)`)
+      .run(comment.id, comment.design, JSON.stringify(Comment.parse(comment)))
+  }
+
+  /** Keeps the other processes from writing between a read and the write that follows from it. */
+  private atOnce<T>(work: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = work()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   /** The design last on screen in the app, so that the MCP server knows which one the user means. */

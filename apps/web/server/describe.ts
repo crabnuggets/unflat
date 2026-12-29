@@ -1,8 +1,9 @@
 import { coveProblems } from '../src/model/cove.ts'
+import { pinOf } from '../src/model/comments.ts'
 import { choicesFor } from '../src/model/finishes.ts'
 import { onWall, wallAxes } from '../src/model/geometry.ts'
 import { clearances, type Items, itemOf, problems, roomAt, roomOf } from '../src/model/layout.ts'
-import type { Design, Flat, Item, Opening, Room, Spot, Wall } from '../src/model/schema.ts'
+import type { Comment, Design, Flat, Item, Opening, Room, Spot, Wall } from '../src/model/schema.ts'
 import { bendable, cornerKey, roundable, shaped, shapeOf } from '../src/model/shaped.ts'
 
 // What Claude reads. Fields that are not set are left out to keep replies short.
@@ -121,6 +122,31 @@ export function describeEdit(before: Design, after: Design, imported: Flat, item
     coveProblems: now.rooms
       .map(({ id }) => ({ room: id, problems: covers(id, now, after) }))
       .filter((r) => r.problems.length > 0 && r.problems.join() !== covers(r.room, was, before).join()),
+  }
+}
+
+/** `picture` is the file with the view that the user saw. */
+export function describeComment(comment: Comment, design: Design, imported: Flat, items: Items, picture: string) {
+  const { id, number, text, state, replies, on, from } = comment
+  const flat = shaped(imported, design)
+  const { point, room, gone } = pinOf(comment, flat, design, items)
+  const spot = on.kind === 'spot' && design.spots.find((s) => s.id === on.spot)
+  const opening = on.kind === 'opening' && flat.openings.find((o) => o.id === on.opening)
+  return {
+    id,
+    number,
+    text,
+    state,
+    replies,
+    on: on.kind,
+    ...(on.kind === 'spot' && { spot: on.spot, part: on.part, item: on.item, itemNow: spot && spot.selected !== on.item ? spot.selected : undefined }),
+    ...(on.kind === 'wall' && { wall: on.wall }),
+    ...(opening && { opening: describeOpening(flat, opening) }),
+    gone: gone || undefined,
+    room,
+    point: point.map(Math.round),
+    seenFrom: from,
+    picture,
   }
 }
 

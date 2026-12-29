@@ -46,7 +46,8 @@ fieldset {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -801,7 +802,8 @@ h3 {
   display: flex;
 }
 
-.views button {
+.views button,
+.add-comment {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -812,7 +814,8 @@ h3 {
   color: var(--quiet);
 }
 
-.views button:hover {
+.views button:hover,
+.add-comment:hover {
   color: var(--ink);
 }
 
@@ -853,6 +856,117 @@ h3 {
 
 .notice .link {
   color: #9fd0ee;
+}
+
+/* Comments */
+
+.pin {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 4px;
+  background: var(--pencil);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 5px rgb(27 37 40 / 0.45);
+}
+
+/* Waiting for the user to check it. */
+.pin[data-state="done"] {
+  background: #3c6b4a;
+}
+
+.pin[data-state="resolved"] {
+  background: var(--quiet);
+}
+
+.stage .pin[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+}
+
+.add-comment[aria-pressed="true"] {
+  background: var(--tape-wash);
+  color: var(--tape);
+}
+
+.placing {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.55rem 0.9rem;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  white-space: nowrap;
+}
+
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.comments ul {
+  flex-shrink: 0;
+  max-height: 15rem;
+  margin: 0 -0.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.comments .pin {
+  flex: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.comments .link {
+  align-self: flex-start;
+  font-size: 0.8667rem;
+}
+
+.seen {
+  max-width: 100%;
+  max-height: 40dvh;
+  align-self: flex-start;
+  border-radius: var(--radius);
+}
+
+.said {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.replies {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.replies .quiet {
+  display: block;
+}
+
+.write {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.write textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  resize: vertical;
 }
 
 /* Walking */
@@ -1014,6 +1128,10 @@ kbd {
 
   .clock input {
     width: 90px;
+  }
+
+  .add-comment span {
+    display: none;
   }
 
   [data-comparing] .side {

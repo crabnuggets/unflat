@@ -28,12 +28,20 @@ function filled() {
     link: 'https://example.com/sofa',
     price: 1299,
   })
+  const comment = storage.addComment(sampleDesign.id, {
+    text: 'Warmer',
+    on: { kind: 'floor' },
+    room: 'living',
+    point: [1000, 1000, 0],
+    from: [3000, 3000, 1600],
+    picture: `data:image/webp;base64,${Buffer.from('view').toString('base64')}`,
+  })
   mkdirSync(join(dir, 'mood-boards', sampleDesign.id), { recursive: true })
   writeFileSync(join(dir, 'mood-boards', sampleDesign.id, 'a.jpg'), 'picture')
-  return { storage, dir, added }
+  return { storage, dir, added, comment }
 }
 
-it('restores a flat, its designs, added furniture and mood boards on an empty computer', () => {
+it('restores a flat, its designs, comments, added furniture and mood boards on an empty computer', () => {
   const from = filled()
   exportData(from.storage, from.dir, folder)
   // The pipeline can build the others.
@@ -49,6 +57,8 @@ it('restores a flat, its designs, added furniture and mood boards on an empty co
     readFileSync(join(from.storage.models, `${from.added.id}.glb`)),
   )
   expect(readFileSync(join(dir, 'mood-boards', sampleDesign.id, 'a.jpg'), 'utf8')).toBe('picture')
+  expect(storage.comments(sampleDesign.id)).toEqual([from.comment])
+  expect(readFileSync(join(storage.pictures, `${from.comment.id}.webp`), 'utf8')).toBe('view')
 })
 
 it('deletes nothing that is only in the backup', () => {

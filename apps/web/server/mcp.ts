@@ -4,9 +4,9 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { applyChanges, Change, Name } from '../src/model/changes.ts'
 import { CEILINGS, DOORS, FINISHES, FLOORS, WALLS } from '../src/model/finishes.ts'
-import { Design, NewItem } from '../src/model/schema.ts'
+import { Comment, CommentText, Design, NewItem } from '../src/model/schema.ts'
 import { dataDir } from './data-dir.ts'
-import { describeDesign, describeEdit, describeItem } from './describe.ts'
+import { describeComment, describeDesign, describeEdit, describeItem } from './describe.ts'
 import { addNewItem, slug } from './new-item.ts'
 import { openStorage } from './open.ts'
 
@@ -22,7 +22,9 @@ If the design is open in the app, the user sees a change within a second or so a
 
 After edit_design, check "problems" and "room" of each spot in the reply, and correct what does not fit.
 
-A design can also have coves, bent walls and rounded outside corners. They change the shape of its rooms, so read the design again before placing furniture near one.`
+A design can also have coves, bent walls and rounded outside corners. They change the shape of its rooms, so read the design again before placing furniture near one.
+
+The user can pin comments on the flat. When asked to address them, use the address-comments skill.`
 
 const storage = openStorage()
 const library = () => new Map(storage.items().map((item) => [item.id, item]))
@@ -165,6 +167,45 @@ A piece that does not fit is still placed. The reply has each spot that changed 
       if (JSON.stringify(next) === JSON.stringify(design)) return reply({ saved: false, reason: 'The design is already like that' })
       storage.saveDesign(next, version)
       return reply({ saved: true, open: storage.onScreen() === id, ...describeEdit(design, next, flat, items) })
+    },
+  )
+
+  server.registerTool(
+    'list_comments',
+    {
+      description: `List the comments that the user pinned on a design and that are still open.
+- on: what the pin is on. For a spot, "part" is the part of the item that was clicked. "item" is what stood there when the user wrote the comment, and "itemNow" is what stands there now, if that is another one.
+- gone: the piece has been removed since.
+- point: where the pin is now, as x and y on the plan and the height above the floor. "seenFrom" is where the user looked from, in the same form.
+- picture: a file with what the user saw. The red ring is the pin.
+- replies: what you and the user said since. If the last one is your question, the user has not answered it yet.
+- state: "done" waits for the user to check it. "resolved" is finished.`,
+      inputSchema: z.object({ design: DesignId, all: z.boolean().optional().describe('Also list the ones that are done or resolved') }),
+      annotations: reads,
+    },
+    ({ design: id, all }) => {
+      const { design, flat } = open(id)
+      const items = library()
+      const comments = storage.comments(id).filter((c) => all || c.state === 'open')
+      return reply(comments.map((c) => describeComment(c, design, flat, items, join(storage.pictures, `${c.id}.webp`))))
+    },
+  )
+
+  server.registerTool(
+    'reply_to_comment',
+    {
+      description: 'Reply on a comment. The user sees it on the pin. Set "done" once the design has what the comment asks for. Leave it out to ask a question, or to say why it cannot be done.',
+      inputSchema: z.object({ comment: Comment.shape.id.describe('A comment ID from list_comments'), text: CommentText, done: z.boolean().optional() }),
+      annotations: adds,
+    },
+    ({ comment: id, text, done }) => {
+      const { number, state } = storage.changeComment(id, (c) => ({
+        ...c,
+        // The user may have resolved it meanwhile, and that is theirs to decide.
+        state: c.state === 'resolved' ? c.state : done ? 'done' : 'open',
+        replies: [...c.replies, { by: 'claude', text, at: new Date().toISOString() }],
+      }))
+      return reply({ number, state })
     },
   )
 

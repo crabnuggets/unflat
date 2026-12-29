@@ -1,14 +1,17 @@
 import { create } from 'zustand'
 import * as changes from '../model/changes.ts'
+import { pinOf } from '../model/comments.ts'
 import { roomiest } from '../model/geometry.ts'
 import { itemOf, type Items, normal, place, roomOf } from '../model/layout.ts'
-import type { Design, DesignSummary, Flat, Item, NewItem, Point, RoomFinish, Spot } from '../model/schema.ts'
+import type { Comment, CommentChange, Design, DesignSummary, Flat, Item, NewComment, NewItem, Point, RoomFinish, Spot } from '../model/schema.ts'
 import { shaped } from '../model/shaped.ts'
 import { standingPlace } from '../model/standing.ts'
 import { api, SaveConflict } from './api.ts'
 
 export type View = 'overview' | 'plan' | 'walk'
-export type Selection = { kind: 'spot'; id: string } | { kind: 'room'; id: string } | null
+export type Selection = { kind: 'spot' | 'room' | 'comment'; id: string } | null
+/** A pin without its text yet. */
+export type Draft = Omit<NewComment, 'text'>
 
 export interface Comparison {
   /** The design in the picture. */
@@ -44,6 +47,9 @@ interface State {
   looking: boolean
   /** Set while choosing furniture: a new piece for a room, or another option for a spot. */
   adding: { room: string } | { spot: string } | null
+  comments: Comment[]
+  /** Set while adding a comment: until the user clicks where the pin goes, while a picture is taken, then while they write. */
+  commenting: 'placing' | 'taking' | Draft | null
   /** Raised to make the camera frame the selection again. */
   focus: number
   /** Where the current walk started. Each walk has its own object, so starting again always moves the walker. */
@@ -73,6 +79,8 @@ export const useStore = create<State>(() => ({
   pointingAt: null,
   looking: false,
   adding: null,
+  comments: [],
+  commenting: null,
   focus: 0,
   walk: null,
   minutes: 10 * 60,
@@ -168,13 +176,17 @@ export async function reload() {
 /** The list of designs, with this one under its current name. */
 const listed = ({ id, name }: Design, designs = get().designs) => designs.map((d) => (d.id === id ? { ...d, name } : d))
 
-/** What the side panel is about, unless that is a spot this design does not have. */
+/** What the side panel is about, unless that is a spot or a comment this design does not have. */
 function panelIn(design: Design) {
-  const { selection, adding } = get()
+  const { selection, adding, commenting, comments } = get()
   const lacks = (id: string) => !design.spots.some((s) => s.id === id)
+  const elsewhere = design.id !== get().design?.id
+  const gone = selection?.kind === 'comment' ? !comments.some((c) => c.id === selection.id && c.design === design.id) : selection?.kind === 'spot' && lacks(selection.id)
   return {
-    selection: selection?.kind === 'spot' && lacks(selection.id) ? null : selection,
+    selection: gone ? null : selection,
     adding: adding && 'spot' in adding && lacks(adding.spot) ? null : adding,
+    // The picture of a pin shows the design it was put on.
+    commenting: elsewhere ? null : commenting,
   }
 }
 
@@ -185,7 +197,9 @@ function show(design: Design, version: number) {
   localStorage.setItem(LAST, design.id)
   const designs = listed(design)
   set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, notice: noticeKept(), ...panelIn(design) })
+  if (get().comments.some((c) => c.design !== design.id)) set({ comments: [] })
   void refresh()
+  void refreshComments()
 }
 
 /**
@@ -210,6 +224,48 @@ export async function refresh() {
     // The next refresh tries again.
   }
 }
+
+let commentChanges = 0
+
+/** Takes in the comments and replies that were saved outside this window, such as by Claude. */
+export async function refreshComments() {
+  const id = get().design?.id
+  if (!id || picture() !== null) return
+  const before = commentChanges
+  try {
+    const comments = await api.comments(id)
+    // A list from before the user's own change would take that away again for a second.
+    if (get().design?.id !== id || commentChanges !== before) return
+    if (JSON.stringify(comments) !== JSON.stringify(get().comments)) set({ comments })
+  } catch {
+    // The next refresh tries again.
+  }
+}
+
+/** Saves something the user did to the comments. Returns why it could not, or nothing. */
+async function saveComments(save: (design: string) => Promise<Comment[]>) {
+  const { id } = get().design!
+  commentChanges++
+  try {
+    const comments = await save(id)
+    commentChanges++
+    if (get().design?.id === id) set({ comments })
+    return ''
+  } catch (error) {
+    // The browser's own message when the server is not there says nothing useful.
+    return error instanceof TypeError ? 'Not saved. Check that Unflat is still running.' : (error as Error).message
+  }
+}
+
+/** Saves the comment being written, and shows it. */
+export async function addComment(draft: Draft, text: string) {
+  const failure = await saveComments((design) => api.addComment(design, { ...draft, text }))
+  const added = get().comments.at(-1)
+  if (!failure && added && get().commenting === draft) select({ kind: 'comment', id: added.id })
+  return failure
+}
+
+export const changeComment = (id: string, change: CommentChange) => saveComments(() => api.changeComment(id, change))
 
 const settled = (id: string) => get().design?.id === id && get().saving === 'saved' && !get().dragged
 
@@ -357,13 +413,24 @@ export async function addItem(input: NewItem) {
 // Looking around
 
 export function select(selection: Selection) {
-  set({ selection, trying: null, adding: null })
+  set({ selection, trying: null, adding: null, commenting: null })
+}
+
+/** Waits for a click where the pin goes, or stops waiting. */
+export function placeComment() {
+  const waiting = typeof get().commenting === 'string'
+  select(null)
+  if (!waiting) set({ commenting: 'placing' })
 }
 
 export function selectedRoom() {
-  const { selection, flat, design } = get()
+  const { selection, flat, design, items, comments } = get()
   if (!flat || !design || !selection) return null
   if (selection.kind === 'room') return selection.id
+  if (selection.kind === 'comment') {
+    const comment = comments.find((c) => c.id === selection.id)
+    return comment ? pinOf(comment, shaped(flat, design), design, items).room : null
+  }
   const spot = design.spots.find((s) => s.id === selection.id)
   return (spot && roomOf(shaped(flat, design), spot)?.id) ?? null
 }
@@ -377,7 +444,7 @@ export const setView = (view: View) => set({ view, comparison: null, pointingAt:
 export function walkIn(room: string | null) {
   const { flat, design, items } = get()
   if (!flat || !design) return
-  set({ walk: standingPlace(shaped(flat, design), design, items, room), selection: null })
+  set({ walk: standingPlace(shaped(flat, design), design, items, room), selection: null, commenting: null })
   setView('walk')
 }
 

@@ -14,6 +14,6 @@ if (!existsSync(to)) {
 
 const dir = dataDir()
 const storage = new Storage(dir)
-const { flats, items, designs } = exportData(storage, dir, to)
+const { flats, items, designs, comments } = exportData(storage, dir, to)
 storage.close()
-console.log(`Exported to ${to}: ${flats.length} flats, ${designs.length} designs, ${items.length} added furniture items`)
+console.log(`Exported to ${to}: ${flats.length} flats, ${designs.length} designs, ${items.length} added furniture items, ${comments.length} comments`)

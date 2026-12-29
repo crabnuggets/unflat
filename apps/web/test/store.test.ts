@@ -1,5 +1,6 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import type { Design } from '../src/model/schema.ts'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Comment, Design } from '../src/model/schema.ts'
+import type { Draft } from '../src/state/store.ts'
 import { items, sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
 
 vi.hoisted(() => {
@@ -36,6 +37,13 @@ beforeEach(async () => {
   storage.saveDesign({ ...sampleDesign, id: 'two', name: 'Two' }, 0)
   vi.mocked(api.home).mockImplementation(() => reply(() => ({ flats: storage.flats(), designs: storage.designs(), items: storage.items() })))
   vi.mocked(api.open).mockImplementation(async () => storage.designs())
+  vi.mocked(api.comments).mockImplementation((id) => reply(() => storage.comments(id)))
+  vi.mocked(api.addComment).mockImplementation((id, comment) =>
+    reply(() => {
+      storage.addComment(id, comment)
+      return storage.comments(id)
+    }),
+  )
   vi.mocked(api.design).mockImplementation((id) => reply(() => storage.design(id)))
   vi.mocked(api.remove).mockImplementation((id) => reply(() => storage.deleteDesign(id)))
   vi.mocked(api.restore).mockImplementation((id) => reply(() => storage.restoreDesign(id)))
@@ -48,7 +56,7 @@ beforeEach(async () => {
       }
     }),
   )
-  store.useStore.setState({ past: [], future: [], saving: 'saved', notice: null })
+  store.useStore.setState({ past: [], future: [], saving: 'saved', notice: null, comments: [], commenting: null })
   await store.load()
 })
 
@@ -151,4 +159,30 @@ it('frames a room for a picture without marking the design as the one on screen'
   await store.load()
   expect(get()).toMatchObject({ design: { id: 'two' }, selection: { kind: 'room', id: 'living' } })
   expect(api.open).not.toHaveBeenCalled()
+})
+
+describe('comments', () => {
+  const draft: Draft = { on: { kind: 'floor' }, room: 'living', point: [1000, 1000, 0], from: [3000, 3000, 1600], picture: 'data:image/webp;base64,UklGRg==' }
+
+  it('shows a new comment, though an older list arrives after it', async () => {
+    store.useStore.setState({ commenting: draft })
+    let arrive = (_: Comment[]) => {}
+    vi.mocked(api.comments).mockImplementationOnce(() => new Promise((done) => (arrive = done)))
+    const older = store.refreshComments()
+    expect(await store.addComment(draft, 'Warmer')).toBe('')
+    arrive([])
+    await older
+    expect(get()).toMatchObject({ commenting: null, selection: { kind: 'comment' }, comments: [{ text: 'Warmer' }] })
+  })
+
+  it('stay when a change is undone, and with their own design', async () => {
+    await store.addComment(draft, 'Warmer')
+    store.select({ kind: 'comment', id: get().comments[0]!.id })
+    describeAs('new')
+    store.undo()
+    expect(get()).toMatchObject({ comments: [{ text: 'Warmer' }], selection: { kind: 'comment' } })
+    expect(store.selectedRoom()).toBe('living')
+    await store.openDesign('two')
+    expect(get()).toMatchObject({ comments: [], selection: null })
+  })
 })
