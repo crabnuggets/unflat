@@ -201,9 +201,11 @@ export function Still({ flat, design, minutes }: { flat: Flat; design: Design; m
         if (!seen || !current()) return
         const evening = skyAt(now.current.flat, now.current.minutes).height < 0
         s.exposure = (evening ? 0.6 : 0.76) / seen.middle
-        // Like eyes, a camera gets used to the colour of the light, but lamplight should still look warm.
+        // Like eyes, a camera gets used to the colour of the light, but lamplight should still look warm. After dark
+        // it corrects blue more than red and green. With one power for all, the warmth left is yellow, not amber.
+        const powers: Rgb = evening ? [0.55, 0.55, 0.7] : [0.86, 0.86, 0.86]
         const grey = brightness(seen.color)
-        s.balance = seen.color.map((c) => (grey / c) ** (evening ? 0.87 : 0.86)) as Rgb
+        s.balance = seen.color.map((c, i) => (grey / c) ** powers[i]!) as Rgb
         s.tracer.expect(3 / s.exposure, (evening ? 0.9 : 0.8) / s.exposure)
         continue
       }
