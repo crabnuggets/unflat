@@ -92,6 +92,7 @@ These are for version 1.1.6. Check them when upgrading.
 - Give `curveOffset` even when it is 0. `sync.ts` only writes the fields it is given, so a wall would stay bent after an undo.
 - Ceilings hang 10 mm below the height they are given. The coves are lowered to match, or they would meet the ceiling at an angle.
 - Coves are our own mesh, because Pascal has no such shape. They are left out of the views from above, which look down through the ceiling.
+- Pascal builds walls as soon as its wall system mounts, but starts listening for built walls a moment later. On a busy page, a wall built in between keeps too few materials for its finishes. Daylight then throws `Cannot read properties of undefined (reading 'side')`, so `WallRepair` has such walls built again.
 
 **Light**
 
