@@ -17,6 +17,12 @@ A to-scale 3D model of a BTO flat for planning interiors. See [README.md](README
 | Data, units, storage, sharing or Pascal | [docs/architecture.md](docs/architecture.md) |
 | A furniture model | [model-furniture skill](.claude/skills/model-furniture/SKILL.md) |
 
+## Before a pull request
+
+Run `pnpm format`, then `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`. CI runs the same checks.
+
+To silence a lint rule on one line, give the reason after `--`. If a rule keeps refusing good code, turn it off in `.oxlintrc.json`.
+
 ## Documentation
 
 - Write down decisions, their reasons, and traps the code cannot show. Leave out what reading the code would answer.

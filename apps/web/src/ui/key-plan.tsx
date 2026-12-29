@@ -31,7 +31,6 @@ export function KeyPlan() {
         aria-label="Plan of the flat"
       >
         {rooms.map((room) => (
-          // biome-ignore lint/a11y/useSemanticElements: an SVG shape cannot be a button element.
           <path
             key={room.id}
             d={path(room.polygon)}

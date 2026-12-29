@@ -3,7 +3,7 @@ import { largestCove } from './cove.ts'
 import { among, CEILINGS, choicesFor, DOORS, type Finish, FLOORS, WALLS } from './finishes.ts'
 import { onWall, toWall } from './geometry.ts'
 import { againstWall, hungOn, type Items, itemOf, normal, place, settle, standingOn } from './layout.ts'
-import { Design, type Flat, type Item, type Point, RoomFinish, Spot, type Wall } from './schema.ts'
+import { type Design, type Flat, type Item, type Point, RoomFinish, Spot, type Wall } from './schema.ts'
 import { bendable, carried, cornerKey, shaped, shapeOf } from './shaped.ts'
 
 // The app and the MCP server both change designs through here, so that they follow the same rules.
@@ -169,7 +169,7 @@ export function applyChanges(design: Design, imported: Flat, items: Items, chang
     try {
       return apply(before, imported, items, change)
     } catch (error) {
-      throw new Error(`Nothing was changed. Change ${i + 1} (${change.do}): ${(error as Error).message}`)
+      throw new Error(`Nothing was changed. Change ${i + 1} (${change.do}): ${(error as Error).message}`, { cause: error })
     }
   }, design)
 }

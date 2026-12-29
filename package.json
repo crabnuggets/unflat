@@ -14,6 +14,7 @@
     "load": "pnpm --filter web run load",
     "test": "pnpm --filter web test",
     "typecheck": "pnpm --filter web typecheck",
+    "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check"
   },

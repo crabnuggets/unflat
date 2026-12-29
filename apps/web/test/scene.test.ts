@@ -6,7 +6,7 @@ import {
   resolveWallFinish,
   type WallNode,
 } from '@pascal-app/core'
-import { Box3, Mesh, Vector3 } from 'three'
+import { Box3, type Mesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { boxModel } from '../src/model/box-model.ts'

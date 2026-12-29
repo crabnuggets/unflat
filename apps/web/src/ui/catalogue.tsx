@@ -1,5 +1,5 @@
 import { ArrowLeft, Ruler } from 'lucide-react'
-import { type FormEvent, useMemo, useState } from 'react'
+import { type SubmitEvent, useMemo, useState } from 'react'
 import { FINISHES } from '../model/finishes.ts'
 import type { Item } from '../model/schema.ts'
 import { addItem, addOption, addSpot, useStore } from '../state/store.ts'
@@ -94,7 +94,7 @@ function NewPiece(props: { kind?: string | undefined; category?: string | undefi
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     const text = (name: string) => String(data.get(name) ?? '').trim()

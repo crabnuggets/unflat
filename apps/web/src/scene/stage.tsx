@@ -70,7 +70,7 @@ export function Stage({ onReady }: { onReady: () => void }) {
     first.current = false
     syncScene(flat, design, items)
     const viewer = useViewer.getState()
-    viewer.setSelection({ buildingId: 'building_flat' as never, levelId: 'level_flat' as never, selectedIds: [] })
+    viewer.setSelection({ buildingId: 'building_flat', levelId: 'level_flat', selectedIds: [] })
     viewer.setShading('rendered')
     viewer.setTextures(true)
     viewer.setShowZones(false)
@@ -396,6 +396,7 @@ function Reveals({ flat, design }: { flat: Flat; design: Design }) {
       return { finish, geometry, paint: paintOf(finish) }
     })
     // Only the wall colours matter, not where the furniture is.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `reveals` and `trims` read only the rooms of a design.
   }, [flat, design.rooms])
   useEffect(() => () => groups.forEach((g) => g.geometry.dispose()), [groups])
   return groups.map(({ finish, geometry, paint }) => (

@@ -188,7 +188,7 @@ function bent(flat: Flat, id: string, by: number): Flat {
       const { length, along: way } = wallAxes(corner)
       const [u] = toWall(corner, points[0])
       const at = crossing(centre, radius, onWall(corner, u, 0), way)
-      const mitre = (toWall(corner, points[0])[1] > 0 ? points : [points[1], points[0]]) as [Point, Point]
+      const mitre = toWall(corner, points[0])[1] > 0 ? points : [points[1], points[0]]
       const place = u < length / 2 ? 'start' : 'end'
       trimmed.set(corner.id, { ...own, [place]: at, mitre: { ...own.mitre, [place]: mitre } })
       return { at, points, mitre: points }

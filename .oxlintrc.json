@@ -1,0 +1,69 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "oxc", "typescript", "unicorn", "react", "jsx-a11y", "import", "vitest"],
+  "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+  // A rule is an error or it is off. Nobody fixes warnings.
+  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "rules": {
+    "eslint/eqeqeq": "error",
+    // The MCP server's messages go through stdout, and console.log would break them.
+    "eslint/no-console": ["error", { "allow": ["error", "warn"] }],
+    "eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }],
+    "import/no-cycle": "error",
+    "jsx-a11y/label-has-associated-control": ["error", { "controlComponents": ["NameField"] }],
+    "react/rules-of-hooks": "error",
+    // Node runs the server's TypeScript by removing the types, so a type imported as a value fails when it starts.
+    "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports" }],
+    // Shows what an upgrade of Pascal or three.js will break next.
+    "typescript/no-deprecated": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
+    "typescript/only-throw-error": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+
+    // For the React Compiler, which is not used here. They refuse ordinary three.js code, such as moving the camera.
+    "react/exhaustive-effect-dependencies": "off",
+    "react/globals": "off",
+    "react/hooks": "off",
+    "react/immutability": "off",
+    "react/memo-dependencies": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/purity": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+
+    // What these report here is deliberate, not a mistake.
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-shadow": "off",
+    "eslint/no-underscore-dangle": "off",
+    "import/no-unassigned-import": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "oxc/no-map-spread": "off",
+    "react/react-in-jsx-scope": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/prefer-set-has": "off",
+    "vitest/expect-expect": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/require-to-throw-message": "off"
+  },
+  "overrides": [
+    {
+      // Commands, which print to the terminal.
+      "files": ["apps/web/server/{start,export,load}.ts"],
+      "rules": { "eslint/no-console": "off" }
+    },
+    {
+      "files": ["apps/web/test/**"],
+      "rules": { "typescript/no-explicit-any": "off" }
+    }
+  ]
+}

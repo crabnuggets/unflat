@@ -205,7 +205,7 @@ export class Tracer {
       size: Math.max(least, (data.byteLength + 15) & ~15),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     })
-    this.device.queue.writeBuffer(buffer, 0, data as ArrayBuffer)
+    this.device.queue.writeBuffer(buffer, 0, data)
     return buffer
   }
 

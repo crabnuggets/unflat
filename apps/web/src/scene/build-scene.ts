@@ -51,7 +51,7 @@ export function material(finish: Finish): SceneMaterial {
   const folder = `/textures/${finish.texture}`
   const repeat = 1 / (finish.tile ?? 1)
   return {
-    id: `mat_${finish.id}` as SceneMaterialId,
+    id: `mat_${finish.id}`,
     name: finish.name,
     material: {
       preset: 'custom',

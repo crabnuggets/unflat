@@ -3,7 +3,7 @@ import { setSurfaceRaycastLayers } from '@pascal-app/viewer'
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
-import { type Material, type Mesh, type Object3D, Raycaster, Vector2, Vector3 } from 'three'
+import { type Mesh, type Object3D, Raycaster, Vector2, Vector3 } from 'three'
 import { type Clicked, pinOf, pinTo } from '../model/comments.ts'
 import { metres } from '../model/geometry.ts'
 import { roomAt } from '../model/layout.ts'
@@ -23,7 +23,7 @@ const seen = (object: Object3D | null): boolean => !object || (object.visible &&
 function pick(ray: Raycaster, scene: Object3D): { clicked: Clicked; at: Place } | null {
   const ids = new Map([...sceneRegistry.nodes].map(([id, object]) => [object, id]))
   for (const { object, face, point } of ray.intersectObject(scene, true)) {
-    const material = ([(object as Mesh).material].flat() as Material[])[face?.materialIndex ?? 0]
+    const material = [(object as Mesh).material].flat()[face?.materialIndex ?? 0]
     if (!material?.visible || !seen(object)) continue
     let owner: Object3D | null = object
     while (owner && !ids.has(owner)) owner = owner.parent

@@ -25,7 +25,7 @@ function signature(pieces: Seen[]) {
   pieces.forEach((p, i) => {
     const m = p.matrix.elements
     const at = (i % 97) + 1
-    sum += at * (m[0]! + m[2]! * 3 + m[12]! * 5 + m[13]! * 7 + m[14]! * 11 + p.mesh.geometry.id * 0.013)
+    sum += at * (m[0] + m[2] * 3 + m[12] * 5 + m[13] * 7 + m[14] * 11 + p.mesh.geometry.id * 0.013)
     for (const material of p.materials) sum += at * material.id * 0.0171
   })
   return sum

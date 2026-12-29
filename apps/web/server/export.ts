@@ -5,7 +5,7 @@ import { dataDir, mainCheckout } from './data-dir.ts'
 import { Storage } from './storage.ts'
 
 // pnpm export [folder]   The default is `unflat-data`, next to the main checkout.
-const [folder] = process.argv.slice(2).filter((a) => a !== '--')
+const folder = process.argv.slice(2).find((a) => a !== '--')
 const to = folder ? resolve(process.env.INIT_CWD ?? '.', folder) : join(dirname(mainCheckout()), 'unflat-data')
 if (!existsSync(to)) {
   console.error(`There is no folder ${to}. Make it first, or name another: pnpm export <folder>`)

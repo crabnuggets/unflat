@@ -116,6 +116,7 @@ it('lists designs under their current names', async () => {
   await store.deleteDesign('two')
   const { undo } = get().notice!
   store.renameDesign('Newer')
+  // oxlint-disable-next-line typescript/await-thenable -- Its type hides that undoing a deletion takes time.
   await undo!()
   expect(names()).toEqual(['Newer', 'Two'])
 })

@@ -9,6 +9,7 @@ import { MeshStandardMaterial, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Point } from '../src/model/schema.ts'
 import { spotNodeId } from '../src/scene/build-scene.ts'
+import { api } from '../src/state/api.ts'
 import { select, useStore, type View } from '../src/state/store.ts'
 import { App } from '../src/ui/app.tsx'
 import { items, sampleDesign, sampleFlat } from './fixtures.ts'
@@ -73,6 +74,8 @@ const wait = async (ms: number) => {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  // The app asks for these every second, which a slow computer reaches during a test.
+  vi.mocked(api.comments).mockResolvedValue([])
   vi.stubGlobal(
     'ResizeObserver',
     class {
