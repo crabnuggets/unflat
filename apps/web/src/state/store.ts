@@ -168,10 +168,13 @@ function panelIn(design: Design) {
   }
 }
 
+/** The notice, unless its Undo is for the last change. That is about to be another one. */
+const noticeKept = () => (get().notice?.undo === undo ? null : get().notice)
+
 function show(design: Design, version: number) {
   localStorage.setItem(LAST, design.id)
   const designs = listed(design)
-  set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, ...panelIn(design) })
+  set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, notice: noticeKept(), ...panelIn(design) })
   void refresh()
 }
 
@@ -229,7 +232,7 @@ export function edit(change: (design: Design) => Design, merge = '') {
   if (next === design) return
   const joins = merge !== '' && merge === lastMerge.key && Date.now() - lastMerge.at < 1200
   lastMerge = { key: merge, at: Date.now() }
-  set({ design: next, past: joins ? past : [...past, design].slice(-HISTORY), future: [], trying: null })
+  set({ design: next, past: joins ? past : [...past, design].slice(-HISTORY), future: [], trying: null, notice: noticeKept() })
   saveSoon()
 }
 
@@ -244,6 +247,7 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
     [from]: state[from].slice(0, -1),
     [to]: [...state[to], state.design],
     trying: null,
+    notice: noticeKept(),
     ...panelIn(target),
   })
   saveSoon()

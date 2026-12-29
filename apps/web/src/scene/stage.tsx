@@ -424,6 +424,8 @@ function Picking() {
       const onMove = (event: PointerEvent) => {
         if (!dragged && Math.hypot(event.clientX - down.x, event.clientY - down.y) < 4) return
         if (!dragged) {
+          // Claude may have removed it since the button went down.
+          if (!useStore.getState().design?.spots.some((s) => s.id === id)) return
           dragged = true
           select({ kind: 'spot', id })
           useViewer.getState().setInputDragging(true)

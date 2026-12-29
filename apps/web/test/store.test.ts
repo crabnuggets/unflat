@@ -118,6 +118,14 @@ it('shows a change saved elsewhere, and can take it back', async () => {
   expect(storage.design('one')).toMatchObject({ version: 3, design: { name: 'One' } })
 })
 
+it('stops offering to undo an outside change once the user makes their own', async () => {
+  storage.saveDesign({ ...storage.design('one').design, name: 'Theirs' }, 1)
+  await store.refresh()
+  expect(get().notice).not.toBeNull()
+  describeAs('mine')
+  expect(get().notice).toBeNull()
+})
+
 it('keeps a change made while a newer version was loading', async () => {
   storage.saveDesign({ ...storage.design('one').design, name: 'Theirs' }, 1)
   during = () => describeAs('mine')
