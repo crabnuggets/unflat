@@ -1,13 +1,8 @@
 import { X } from 'lucide-react'
-import { FINISHES } from '../model/finishes.ts'
+import { CEILINGS, DOORS, FLOORS, WALLS } from '../model/finishes.ts'
 import { area, bounds } from '../model/geometry.ts'
 import { edit, finishRoom, select, useStore } from '../state/store.ts'
 import { Swatches } from './swatches.tsx'
-
-const FLOORS = FINISHES.filter((f) => f.group === 'Floor')
-const WALLS = FINISHES.filter((f) => f.group === 'Wall')
-const PAINTS = WALLS.filter((f) => !f.texture)
-const DOORS = FINISHES.filter((f) => (f.group === 'Paint' || f.group === 'Wood') && !f.opacity)
 
 export function RoomPanel({ id }: { id: string }) {
   const flat = useStore((s) => s.flat)!
@@ -37,7 +32,7 @@ export function RoomPanel({ id }: { id: string }) {
         <h3>Finishes</h3>
         <Swatches label="Floor" value={finish.floor} choices={FLOORS} onChange={(floor) => finishRoom(id, { floor })} />
         <Swatches label="Walls" value={finish.walls} choices={WALLS} onChange={(walls) => finishRoom(id, { walls })} />
-        <Swatches label="Ceiling" value={finish.ceiling} choices={PAINTS} onChange={(ceiling) => finishRoom(id, { ceiling })} />
+        <Swatches label="Ceiling" value={finish.ceiling} choices={CEILINGS} onChange={(ceiling) => finishRoom(id, { ceiling })} />
         {same.length > 0 && (
           <button
             type="button"

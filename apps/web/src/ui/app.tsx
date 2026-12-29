@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { layer } from '../scene/annotations.tsx'
 import { Stage } from '../scene/stage.tsx'
-import { duplicateSpot, moveSpot, redo, removeSpot, rotateSpot, select, undo, useStore } from '../state/store.ts'
+import { duplicateSpot, moveSpot, redo, refresh, removeSpot, rotateSpot, select, undo, useStore } from '../state/store.ts'
 import { Catalogue } from './catalogue.tsx'
 import { Compare } from './compare.tsx'
 import { DesignBar } from './design-bar.tsx'
@@ -37,6 +37,7 @@ function Workspace() {
   const looking = useStore((s) => s.looking)
   const view = useStore((s) => s.view)
   useShortcuts()
+  useRefresh()
 
   return (
     <div className="workspace" data-looking={looking || undefined} data-comparing={comparing || undefined}>
@@ -80,6 +81,25 @@ const NUDGE: Record<string, [number, number]> = {
   ArrowRight: [1, 0],
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
+}
+
+/** Shows changes made outside this window soon after they are saved. */
+function useRefresh() {
+  useEffect(() => {
+    let busy = false
+    const tick = async () => {
+      if (busy || document.hidden) return
+      busy = true
+      await refresh()
+      busy = false
+    }
+    const timer = setInterval(tick, 1000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [])
 }
 
 function useShortcuts() {

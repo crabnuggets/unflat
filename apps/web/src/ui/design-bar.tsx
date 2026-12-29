@@ -56,7 +56,7 @@ export function DesignBar() {
       </div>
       {saving === 'conflict' && (
         <p className="problems">
-          This design was changed in another window.{' '}
+          This design was changed somewhere else.{' '}
           <button type="button" className="link" onClick={reload}>
             Load that version
           </button>

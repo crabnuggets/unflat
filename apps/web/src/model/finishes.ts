@@ -92,3 +92,27 @@ export const FINISHES: Finish[] = [
 ]
 
 export const finishById = new Map(FINISHES.map((f) => [f.id, f]))
+
+/** What a room and its doors can take. */
+export const FLOORS = FINISHES.filter((f) => f.group === 'Floor')
+export const WALLS = FINISHES.filter((f) => f.group === 'Wall')
+export const CEILINGS = WALLS.filter((f) => !f.texture)
+export const DOORS = FINISHES.filter((f) => (f.group === 'Paint' || f.group === 'Wood') && !f.opacity)
+
+const WITH: Partial<Record<Finish['group'], Finish['group'][]>> = {
+  Wood: ['Wood', 'Paint'],
+  Paint: ['Paint', 'Wood'],
+  Fabric: ['Fabric'],
+  Metal: ['Metal'],
+  'Stone and ceramic': ['Stone and ceramic', 'Paint'],
+  Floor: ['Floor'],
+  Wall: ['Wall'],
+}
+
+/** The finishes a part can take, given the one it comes with. None for things like glass and leaves. */
+export function choicesFor(finish: string): Finish[] {
+  const own = finishById.get(finish)
+  const groups = own && WITH[own.group]
+  if (!own || !groups || own.opacity) return []
+  return groups.flatMap((g) => FINISHES.filter((f) => f.group === g && !f.opacity))
+}

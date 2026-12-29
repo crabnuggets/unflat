@@ -24,6 +24,8 @@ export interface Home {
 export const api = {
   home: () => call<Home>('GET', '/api/home'),
   design: (id: string) => call<{ design: Design; version: number }>('GET', `/api/designs/${id}`),
+  /** Says that this design is on screen, and lists what is saved. */
+  open: (id: string) => call<DesignSummary[]>('POST', `/api/designs/${id}/open`),
   save: (design: Design, base: number, leaving = false) =>
     call<{ version: number }>('PUT', `/api/designs/${design.id}`, { design, base }, leaving),
   remove: (id: string) => call('DELETE', `/api/designs/${id}`),

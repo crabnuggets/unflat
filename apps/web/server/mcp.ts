@@ -1,0 +1,170 @@
+import { McpServer } from '@modelcontextprotocol/server'
+import { serveStdio } from '@modelcontextprotocol/server/stdio'
+import { z } from 'zod'
+import { applyChanges, Change } from '../src/model/changes.ts'
+import { CEILINGS, DOORS, FINISHES, FLOORS, WALLS } from '../src/model/finishes.ts'
+import { Design, NewItem } from '../src/model/schema.ts'
+import { describeDesign, describeItem, describeSpot } from './describe.ts'
+import { addNewItem, slug } from './new-item.ts'
+import { openStorage } from './open.ts'
+
+// Claude Code starts this from .mcp.json and talks to it over stdin and stdout, so nothing else may print to stdout.
+
+const INSTRUCTIONS = `Unflat is a to-scale 3D plan of a flat. A design is one way of furnishing it. A design has spots, such as "Sofa". A spot has a position, candidate items that could stand there, and one chosen item.
+
+Which design: call list_designs at the start of each request, because the user may have opened another design since. Use the one marked "open" unless the user names another. If none is marked and there are several, ask.
+
+Lengths are millimetres. On the plan, x runs right and y runs down the page. Rotation is clockwise in degrees. At 0 a piece faces down the page, at 90 left, at 180 up and at 270 right. A position is the middle of the piece's footprint, or for a wall piece the middle of its back edge. A size is width, depth and height.
+
+If the design is open in the app, the user sees a change within a second or so and can undo it there. When it is not open, there is no undo. For a big redesign, work on a copy unless the user asked to change that design.
+
+After edit_design, check "problems" and "room" of each spot in the reply, and correct what does not fit.`
+
+const storage = openStorage()
+const library = () => new Map(storage.items().map((item) => [item.id, item]))
+const link = (id: string) => `http://localhost:${process.env.PORT ?? 5180}/?design=${id}`
+const reply = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
+
+function open(id: string) {
+  const { design, version } = storage.design(id)
+  return { design, version, flat: storage.flats().find((f) => f.id === design.flat)! }
+}
+
+const DesignId = Design.shape.id.describe('A design ID from list_designs')
+const reads = { readOnlyHint: true, openWorldHint: false }
+const adds = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+
+serveStdio(() => {
+  const server = new McpServer({ name: 'unflat', version: '1.0.0' }, { instructions: INSTRUCTIONS })
+
+  server.registerTool(
+    'list_designs',
+    {
+      description:
+        'List the flats and designs. "open" marks the design last on screen in the app. It stays marked after the app closes.',
+      inputSchema: z.object({}),
+      annotations: reads,
+    },
+    () => {
+      const onScreen = storage.onScreen()
+      return reply({
+        flats: storage.flats().map(({ id, name, subtitle }) => ({ id, name, subtitle })),
+        designs: storage.designs().map(({ version: _, ...d }) => ({ ...d, link: link(d.id), open: d.id === onScreen || undefined })),
+      })
+    },
+  )
+
+  server.registerTool(
+    'get_design',
+    {
+      description: `Read a design: its rooms, doors, windows and spots. Give a room to read only that room.
+- openings: "from" and "to" are the ends of a door or window on the plan. "opensInto" is the room a door swings into.
+- finishes: the parts of the chosen item that can be painted, with the finish each one has.
+- clear: free distance on each side to the nearest wall or piece, as seen when facing the piece. 0 is touching. A side is left out when nothing is there. Go by "problems" instead for a piece that overlaps something.
+- planUpBearing: the compass bearing of the top of the plan.
+Fields that are not set are left out.`,
+      inputSchema: z.object({ design: DesignId, room: z.string().optional().describe('A room ID') }),
+      annotations: reads,
+    },
+    ({ design: id, room }) => {
+      const { design, flat } = open(id)
+      return reply(describeDesign(design, flat, library(), room))
+    },
+  )
+
+  server.registerTool(
+    'find_furniture',
+    {
+      description:
+        'Search the furniture library. An item can go in a spot when its "fits" has the spot\'s kind. "parts" can be painted, and shows the finish each part comes with. "mount" is floor, wall or ceiling. "placeholder" is a plain box.',
+      inputSchema: z.object({
+        search: z.string().optional().describe('Words that must all be in the name, category or kinds'),
+        kind: z.string().optional().describe("Only items that fit this kind of spot, such as 'sofa'"),
+      }),
+      annotations: reads,
+    },
+    ({ search = '', kind }) => {
+      const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+      const found = storage.items().filter((item) => {
+        const text = `${item.name} ${item.category} ${item.fits.join(' ')}`.toLowerCase()
+        return (!kind || item.fits.includes(kind)) && words.every((w) => text.includes(w))
+      })
+      return reply(found.map(describeItem))
+    },
+  )
+
+  server.registerTool(
+    'list_finishes',
+    {
+      description:
+        'List the colours and materials, and which ones floors, walls, ceilings and doors can have. A furniture part takes finishes from the same group as its own. Wood parts also take Paint, Paint parts also take Wood, and Stone and ceramic parts also take Paint.',
+      inputSchema: z.object({}),
+      annotations: reads,
+    },
+    () => {
+      const ids = (list: typeof FINISHES) => list.map((f) => f.id)
+      return reply({
+        finishes: FINISHES.map(({ id, name, group, color }) => ({ id, name, group, color })),
+        floors: ids(FLOORS),
+        walls: ids(WALLS),
+        ceilings: ids(CEILINGS),
+        doors: ids(DOORS),
+      })
+    },
+  )
+
+  server.registerTool(
+    'add_furniture',
+    {
+      description:
+        'Add a real piece to the library by its size, for when nothing there matches. It is a plain box that stands on the floor, until it is modelled. It cannot be removed again with these tools. "fits" is the kinds of spot it can go in: use kinds that spots or items already have. This does not put it in a design.',
+      inputSchema: NewItem,
+      annotations: adds,
+    },
+    (input) => reply(describeItem(addNewItem(storage, input))),
+  )
+
+  server.registerTool(
+    'copy_design',
+    {
+      description: 'Copy a design under a new name. The user can open the copy from the menu on the design name, or with the link.',
+      inputSchema: z.object({ design: DesignId, name: Design.shape.name }),
+      annotations: adds,
+    },
+    ({ design: id, name }) => {
+      const copy = { ...open(id).design, id: `${slug(name) || 'design'}-${Date.now().toString(36)}`, name }
+      storage.saveDesign(copy, 0)
+      return reply({ id: copy.id, name, link: link(copy.id) })
+    },
+  )
+
+  server.registerTool(
+    'edit_design',
+    {
+      description: `Change a design. The changes apply in order and are saved together. If one is not valid, none is applied.
+- Floor and ceiling pieces go exactly to the position given, without snapping to anything.
+- A wall piece given a position hangs on the nearest wall and turns to face away from it.
+- Pieces standing on a spot move, turn and go with it.
+A piece that does not fit is still placed. The reply has each spot that changed, with its problems.`,
+      inputSchema: z.object({ design: DesignId, changes: z.array(Change).min(1) }),
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    ({ design: id, changes }) => {
+      const { design, version, flat } = open(id)
+      const items = library()
+      const next = applyChanges(design, flat, items, changes)
+      if (JSON.stringify(next) === JSON.stringify(design)) return reply({ saved: false, reason: 'The design is already like that' })
+      storage.saveDesign(next, version)
+      const before = new Map(design.spots.map((s) => [s.id, s]))
+      const after = new Set(next.spots.map((s) => s.id))
+      return reply({
+        saved: true,
+        open: storage.onScreen() === id,
+        changed: next.spots.filter((s) => before.get(s.id) !== s).map((s) => describeSpot(s, flat, next, items)),
+        removed: design.spots.filter((s) => !after.has(s.id)).map((s) => s.id),
+      })
+    },
+  )
+
+  return server
+})

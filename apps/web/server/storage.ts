@@ -16,7 +16,8 @@ export class Storage {
   constructor(dir: string) {
     this.models = join(dir, 'models')
     mkdirSync(this.models, { recursive: true })
-    this.db = new DatabaseSync(join(dir, 'unflat.db'))
+    // The app, the MCP server and imports are separate processes. One waits while another writes.
+    this.db = new DatabaseSync(join(dir, 'unflat.db'), { timeout: 3000 })
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS flats (
@@ -27,6 +28,7 @@ export class Storage {
         data TEXT NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL, deleted_at TEXT
       );
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `)
   }
 
@@ -69,7 +71,8 @@ export class Storage {
   /** Save over version `base`, or create the design when `base` is 0. Returns the new version. */
   saveDesign(design: Design, base: number): number {
     const now = new Date().toISOString()
-    const data = JSON.stringify(design)
+    // `designs` reads every row, so one that is not valid would keep the app from opening.
+    const data = JSON.stringify(Design.parse(design))
     if (base === 0) {
       if (this.db.prepare('SELECT 1 FROM designs WHERE id = ?').get(design.id))
         throw new Conflict(`There is already a design called ${design.id}`)
@@ -102,6 +105,15 @@ export class Storage {
   restoreDesign(id: string) {
     this.db.prepare('UPDATE designs SET deleted_at = NULL WHERE id = ?').run(id)
     return this.design(id)
+  }
+
+  /** The design last on screen in the app, so that the MCP server knows which one the user means. */
+  onScreen() {
+    return this.db.prepare("SELECT value FROM settings WHERE key = 'on-screen'").get()?.value as string | undefined
+  }
+
+  setOnScreen(id: string) {
+    if (this.onScreen() !== id) this.db.prepare("INSERT OR REPLACE INTO settings VALUES ('on-screen', ?)").run(id)
   }
 
   /** Items whose model is present. One unreadable file must not hide the rest. */

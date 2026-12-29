@@ -19,6 +19,12 @@ describe('designs', () => {
     expect(storage.design(sampleDesign.id)).toMatchObject({ version: 2, design: { name: 'First' } })
   })
 
+  it('refuses a design that would keep the others from loading', () => {
+    const storage = withSample()
+    expect(() => storage.saveDesign({ ...sampleDesign, name: '' }, 1)).toThrow()
+    expect(storage.designs()).toMatchObject([{ version: 1 }])
+  })
+
   it('brings back a deleted design', () => {
     const storage = withSample()
     storage.deleteDesign(sampleDesign.id)

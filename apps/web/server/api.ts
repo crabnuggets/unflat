@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { boxModel } from '../src/model/box-model.ts'
-import { Design, Item, NewItem } from '../src/model/schema.ts'
+import { Design, NewItem } from '../src/model/schema.ts'
 import { sendFile } from './files.ts'
+import { addNewItem } from './new-item.ts'
 import { Conflict, NotFound, type Storage } from './storage.ts'
 
 const MAX_BODY = 5_000_000
@@ -27,30 +27,19 @@ function send(res: ServerResponse, status: number, value: unknown) {
   res.end(JSON.stringify(value))
 }
 
-const slug = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 50) || 'item'
-
 async function route(storage: Storage, method: string, path: string, req: IncomingMessage) {
   if (method === 'GET' && path === '/api/home')
     return { flats: storage.flats(), designs: storage.designs(), items: storage.items() }
 
-  if (method === 'POST' && path === '/api/items') {
-    const input = NewItem.parse(await body(req))
-    const taken = new Set(storage.items().map((item) => item.id))
-    let id = slug(input.name)
-    for (let n = 2; taken.has(id); n++) id = `${slug(input.name)}-${n}`
-    const item = Item.parse({ ...input, id, mount: 'floor', slots: { body: input.finish }, placeholder: true })
-    storage.addItem(item, boxModel(item.size))
-    return item
-  }
+  if (method === 'POST' && path === '/api/items') return addNewItem(storage, NewItem.parse(await body(req)))
 
-  const [, id, action] = path.match(/^\/api\/designs\/([a-z0-9-]+)(\/restore)?$/) ?? []
+  const [, id, action] = path.match(/^\/api\/designs\/([a-z0-9-]+)(\/restore|\/open)?$/) ?? []
   if (id && action) {
-    if (method === 'POST') return storage.restoreDesign(id)
+    if (method === 'POST' && action === '/restore') return storage.restoreDesign(id)
+    if (method === 'POST') {
+      storage.setOnScreen(id)
+      return storage.designs()
+    }
   } else if (id) {
     if (method === 'GET') return storage.design(id)
     if (method === 'DELETE') {

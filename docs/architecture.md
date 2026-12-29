@@ -19,6 +19,7 @@
 | Editor | Our own, not Pascal's | Pascal edits buildings. Unflat edits spots and options in a finished flat, and its designs must not depend on Pascal's format | |
 | Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages cover what Unflat needs, and no plugin was needed | Unflat needs a change inside Pascal that Pascal will not accept |
 | Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | Sharing needs a hosted server |
+| Claude's access to designs | An MCP server that Claude Code starts, `server/mcp.ts`. It opens the same database as the app | It works when the app is closed, and the private server gets no new way in | Something other than Claude Code on this computer needs it |
 | Furniture models | Claude + Blender first, [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) for soft or sculpted shapes | Exact dimensions, easy to edit, no per-model fee | Using TRELLIS.2 by hand gets tedious |
 | Model format | GLB | Every modelling method can export it | A method we need cannot export it |
 | Local storage | SQLite and files in `data/` | Free and private | |
@@ -34,7 +35,10 @@
 - A design is the only source of truth. `sync.ts` writes it to Pascal's scene, and nothing reads the scene back.
 - Scenes refer to models by ID, never by a path on one computer.
 - All loading and saving goes through one storage layer, so local and cloud storage are interchangeable.
-- A design is saved with the version it was loaded as. If another window saved in between, the save is refused and the app offers to load the newer one.
+- A design is saved with the version it was loaded as. If another window or Claude saved in between, the save is refused and the app offers to load the newer one.
+- The app asks for newer versions every second, because they can come from another process. It loads one by itself only if nothing is unsaved, and the change can be undone.
+- The app and the MCP server change designs through `model/changes.ts`, so that Claude cannot do what the app would not.
+- The MCP server's messages go through stdout. Anything else printed there breaks it, so server code logs to stderr.
 - Deleting a design only hides it.
 - Git worktrees all use the main checkout's `data/`, because deleting a worktree would delete anything saved in it. Set `UNFLAT_DATA` to use another folder, for example a copy for testing.
 - The server only listens on this computer, and refuses requests from other sites and host names. There is no sign-in, and the floor plan is private.
@@ -85,7 +89,7 @@ apps/web/src/model/   Flats, designs and furniture: the format, and the rules fo
 apps/web/src/scene/   Turns a design into a Pascal scene, plus the camera and lighting
 apps/web/src/state/   The open design, undo and saving
 apps/web/src/ui/      Panels and controls
-apps/web/server/      Storage, the API and importing
+apps/web/server/      Storage, the API, importing and the MCP server
 packages/pipeline/    Blender scripts that build the furniture
 .claude/skills/       Instructions for making furniture
 data/                 Floor plan, photos, models, database (not in Git)
