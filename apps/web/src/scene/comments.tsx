@@ -60,7 +60,9 @@ async function ringed(picture: string, at: Vector3) {
 export function PlaceComment() {
   const { camera, gl, scene, invalidate } = useThree()
   const placing = useStore((s) => typeof s.commenting === 'string')
+  const view = useStore((s) => s.view)
 
+  // Runs again when the view changes: the overview and a walk share a camera.
   useEffect(() => {
     if (!placing) return
     const canvas = gl.domElement
@@ -85,7 +87,7 @@ export function PlaceComment() {
       const from = toPlace(camera.position)
       const draft: Draft = { ...pinned, from, picture: await ringed(picture, toScene(pinned.point).project(camera)) }
       // The user can cancel while the picture is taken, and place another pin.
-      if (live) useStore.setState({ commenting: draft })
+      if (live && useStore.getState().commenting === 'taking') useStore.setState({ commenting: draft })
     }
 
     let down: PointerEvent | null = null
@@ -117,7 +119,7 @@ export function PlaceComment() {
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('click', onClick)
     }
-  }, [placing, camera, gl, scene, invalidate])
+  }, [placing, view, camera, gl, scene, invalidate])
   return null
 }
 
