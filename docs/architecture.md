@@ -16,6 +16,7 @@
 |---|---|---|---|
 | Interactive view | Browser app: TypeScript, React, React Three Fiber | Blender does not suit walking around and swapping furniture | The live view is not good enough to judge size, colour and layout |
 | 3D engine | [Pascal](https://github.com/pascalorg/editor)'s `core`, `viewer` and `nodes` npm packages, pinned to an exact version | MIT licensed, and already draws walls, openings, doors, daylight and walking | An upgrade breaks something Unflat cannot work around |
+| Realistic view | Our own path tracer, in `scene/still/`. It draws over Pascal's picture once you stand still in a walk | Pascal gives a custom material only a colour, and its room light is approximate, so cloth, paper, shadows under furniture and lamplight never looked real. Following real light paths fixes all of these, but takes seconds, not milliseconds | Pascal can do this itself |
 | Editor | Our own, not Pascal's | Pascal edits buildings. Unflat edits spots and options in a finished flat, and its designs must not depend on Pascal's format | |
 | Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages cover what Unflat needs, and no plugin was needed | Unflat needs a change inside Pascal that Pascal will not accept |
 | Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | Sharing needs a hosted server |
@@ -80,12 +81,27 @@ These are for version 1.1.6. Check them when upgrading.
 - See-through materials get no room light, and below 0.6 opacity Pascal treats them as glass. That is why the sheer curtains are solid.
 - Pascal counts time from solar midnight, which is about an hour behind Singapore's clocks.
 
+- Pascal hands out one material for all equal ones, so `surface-maps.ts` adds shade and roughness maps to that. This is also why a lit lamp's finish differs slightly from the plain one: equal finishes would glow together.
+- Pascal lights up a lamp's own parts only in the daylight look, and only if their material already glows a little.
+
 **Furniture and walking**
 
 - Only the front of a face is drawn, even if its material asks for both sides. Cloth and leaves need a back in the model.
 - Selection outlines add light, so they cannot be seen in a pale room. `tape.tsx` marks the selected piece on the floor instead.
 - While a piece is dragged, items follow `useLiveNodeOverrides`, not `useLiveTransforms`.
 - Without a spawn node, a walk can start on top of a ceiling light. A spawn node's position is only read once, so each walk needs a new ID.
+
+## The still view
+
+- It reads the scene that Pascal has built and shares nothing else with it, not even the graphics device, so a failure leaves Pascal's picture as it was. Without WebGPU, or on low quality, it never starts.
+- It works in slices of about 40 ms, so looking around again is never held up. Sorting the furniture's triangles takes seconds, so a worker does it. The graphics programs are built in the background, and light tests share one call to `trace`, because the compiler copies that function in at every call.
+- Light that has settled on a patch of the room is kept while you turn, and forgotten when something moves. That is why the second view of a room is quicker.
+- Finishes are chosen to look right on screen, which is lighter than such paint and wool really are. The tracer darkens them a little, by 8% to the eye and 3% more for light that bounces. Much more makes shadows sooty and pale cloth brown. Much less washes shadows out.
+- Exposure and white balance are measured from each view, as a camera does. So two views can show the same wall a little differently.
+- Strong light is held back before it is multiplied by the colour of things, and the view through a window is shown darker than it is. Photographers of rooms blend exposures for the same reason: boards in the sun and the buildings outside would both be white.
+- The buildings outside are one picture made by `packages/pipeline/outside.py`, seen from 36 m up. It does not follow the flat's floor. Shade and sunshine are kept apart in it, because if the sun comes in through a window, the walls you see from that window are in shade.
+- A rug's loops are a height map, not triangles. A ray that enters the pile first looks for legs standing in it, or they would end in a clean cut. The rug's edge is real yarn, so its slot must be called `border`, which the tracer leaves out of this.
+- Skirting boards and window handles (`trim.ts`) are only for looks. They are not in the flat's data, and nothing measures against them. Sockets and switches are left out, because where they are matters when planning.
 
 ## Layout
 

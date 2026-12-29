@@ -1,141 +1,78 @@
 import { useEffect, useMemo } from 'react'
-import {
-  BoxGeometry,
-  CanvasTexture,
-  CircleGeometry,
-  DoubleSide,
-  Euler,
-  ExtrudeGeometry,
-  IcosahedronGeometry,
-  InstancedMesh,
-  Matrix4,
-  MeshStandardMaterial,
-  Quaternion,
-  RepeatWrapping,
-  Shape,
-  SRGBColorSpace,
-  Vector2,
-  Vector3,
-} from 'three'
+import { BufferGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, LinearSRGBColorSpace, RepeatWrapping, Shape, TextureLoader, Vector2 } from 'three'
+import { texture, vec4 } from 'three/tsl'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { metres, onWall, wallAxes } from '../model/geometry.ts'
 import type { Flat, Point } from '../model/schema.ts'
+import { skyAt } from './still/sky.ts'
 
-function random(seed: number) {
-  let s = seed
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0
-    return s / 2 ** 32
-  }
+/** Degrees above the horizon that the picture covers, as in packages/pipeline/outside.py. */
+const [LOW, HIGH] = [-62, 28]
+const FAR = 1500
+
+/** A band all the way round, with north in the middle of the picture. Its lowest row closes the hole underfoot. */
+function band() {
+  const [position, normal, uv, index]: [number[], number[], number[], number[]] = [[], [], [], []]
+  const [around, rows] = [96, [-89.9, LOW, -45, -30, -15, 0, 15, HIGH]]
+  for (const degrees of rows)
+    for (let i = 0; i <= around; i++) {
+      const [turn, up] = [(i / around - 0.5) * 2 * Math.PI, (degrees * Math.PI) / 180]
+      position.push(Math.sin(turn) * Math.cos(up) * FAR, Math.sin(up) * FAR, -Math.cos(turn) * Math.cos(up) * FAR)
+      // The picture has its own shading. Facing up, it only gets brighter and darker with the time of day.
+      normal.push(0, 1, 0)
+      uv.push(i / around, Math.max(0, (degrees - LOW) / (HIGH - LOW)))
+    }
+  for (let r = 0; r < rows.length - 1; r++)
+    for (let i = 0; i < around; i++) {
+      const a = r * (around + 1) + i
+      index.push(a, a + 1, a + around + 2, a, a + around + 2, a + around + 1)
+    }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(normal, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geometry.setIndex(index)
+  return geometry
 }
 
-const FLOOR = 2.8
-const NEAREST = 75
-
-function facade() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 64
-  const c = canvas.getContext('2d')!
-  c.fillStyle = '#e9e6df'
-  c.fillRect(0, 0, 64, 64)
-  c.fillStyle = '#8d989c'
-  c.fillRect(8, 16, 22, 26)
-  c.fillRect(36, 16, 20, 26)
-  c.fillStyle = '#d5d0c6'
-  c.fillRect(0, 56, 64, 8)
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  texture.wrapS = texture.wrapT = RepeatWrapping
-  texture.anisotropy = 4
-  return texture
-}
-
-/** A block whose windows keep their size whatever its height. */
-function blockGeometry(w: number, h: number, d: number) {
-  const g = new BoxGeometry(w, h, d)
-  const uv = g.getAttribute('uv')
-  for (let i = 0; i < uv.count; i++) {
-    const across = i < 8 ? d : w
-    const roof = i >= 8 && i < 16
-    uv.setXY(i, roof ? 0 : (uv.getX(i) * across) / 3.6, roof ? 0 : (uv.getY(i) * h) / FLOOR)
-  }
-  return g
+function picture(name: string) {
+  const map = new TextureLoader().load(`/outside/${name}.webp`)
+  map.colorSpace = LinearSRGBColorSpace
+  map.wrapS = RepeatWrapping
+  map.anisotropy = 8
+  return map
 }
 
 /**
- * A made-up neighbourhood below the flat, so the windows look out from the right height. It is not
- * a model of the real surroundings.
+ * A made-up neighbourhood round the flat, seen from 36 m up. It is a picture, not a model, and not of the real
+ * surroundings.
  */
-export function Outside({ flat }: { flat: Flat }) {
-  const ground = -metres(flat.site.floorAbove)
+export function Outside({ flat, minutes }: { flat: Flat; minutes: number }) {
   const parts = useMemo(() => {
-    const next = random(11)
+    const [day, lights] = [picture('day'), picture('lights')]
+    const material = new MeshStandardNodeMaterial({ roughness: 1, transparent: true, depthWrite: false, side: DoubleSide })
     // Pascal lights surfaces near rooms as if indoors. This keeps the neighbourhood out of that.
-    const outdoors = <T extends MeshStandardMaterial>(m: T) => {
-      m.userData.noRooms = true
-      return m
-    }
-    const walls = outdoors(new MeshStandardMaterial({ map: facade(), roughness: 0.9 }))
-    const grass = outdoors(new MeshStandardMaterial({ color: '#8f9c7c', roughness: 1 }))
-    const leaves = outdoors(new MeshStandardMaterial({ color: '#6d8258', roughness: 1, flatShading: true }))
-
-    const kinds = [
-      [64, 40, 12],
-      [48, 34, 12],
-      [26, 96, 22],
-      [30, 118, 24],
-      [72, 58, 13],
-    ].map(([w, h, d]) => ({ geometry: blockGeometry(w!, h!, d!), h: h!, at: [] as Matrix4[] }))
-    const taken: Vector3[] = []
-    for (let tries = 0; tries < 900 && taken.length < 85; tries++) {
-      const angle = next() * Math.PI * 2
-      const far = NEAREST + next() ** 0.8 * 620
-      const at = new Vector3(Math.cos(angle) * far, ground, Math.sin(angle) * far)
-      if (taken.some((t) => t.distanceTo(at) < 62)) continue
-      taken.push(at)
-      // Taller blocks stand farther off, so there is some sky from every window.
-      const kind = kinds[far < 170 ? Math.floor(next() * 2) : Math.floor(next() * kinds.length)]!
-      const turn = new Quaternion().setFromEuler(new Euler(0, 0.35 + (next() < 0.5 ? 0 : Math.PI / 2), 0))
-      kind.at.push(new Matrix4().compose(at.clone().setY(ground + kind.h / 2), turn, new Vector3(1, 1, 1)))
-    }
-    const blocks = kinds.map(({ geometry, at }) => {
-      const mesh = new InstancedMesh(geometry, walls, at.length)
-      at.forEach((m, i) => mesh.setMatrixAt(i, m))
-      return mesh
-    })
-
-    const crown = new IcosahedronGeometry(1, 1)
-    const trees = new InstancedMesh(crown, leaves, 900)
-    for (let i = 0; i < 900; i++) {
-      const angle = next() * Math.PI * 2
-      const far = 18 + next() ** 0.7 * 420
-      const r = 3 + next() * 3.5
-      const at = new Vector3(Math.cos(angle) * far, ground + r * 1.1, Math.sin(angle) * far)
-      trees.setMatrixAt(i, new Matrix4().compose(at, new Quaternion(), new Vector3(r, r * 0.8, r)))
-    }
-    const meshes = [...blocks, trees]
-    for (const mesh of meshes) {
-      mesh.frustumCulled = false
-      mesh.raycast = () => {}
-    }
-    return { meshes, grass, plane: new CircleGeometry(2400, 48), dispose: [walls, grass, leaves, crown, ...kinds.map((k) => k.geometry)] }
-  }, [ground])
+    material.userData.noRooms = true
+    // Both pictures hold the square root of the light.
+    const seen = texture(day)
+    material.colorNode = vec4(seen.rgb.mul(seen.rgb), seen.a)
+    const glow = texture(lights).rgb
+    return { geometry: band(), material, glow, dispose: [day, lights, material] }
+  }, [])
   useEffect(
     () => () => {
-      for (const mesh of parts.meshes) mesh.dispose()
+      parts.geometry.dispose()
       for (const d of parts.dispose) d.dispose()
-      parts.plane.dispose()
     },
     [parts],
   )
-
-  return (
-    <group>
-      <mesh geometry={parts.plane} material={parts.grass} position={[0, ground, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null} />
-      {parts.meshes.map((mesh) => (
-        <primitive key={mesh.uuid} object={mesh} />
-      ))}
-    </group>
-  )
+  // Homes and street lamps come on as the sky darkens.
+  const dark = skyAt(flat, minutes).height < 2
+  useEffect(() => {
+    parts.material.emissiveNode = dark ? parts.glow.mul(parts.glow).mul(0.6) : null
+    parts.material.needsUpdate = true
+  }, [parts, dark])
+  return <mesh geometry={parts.geometry} material={parts.material} position={[0, 1.5, 0]} userData={{ backdrop: true }} frustumCulled={false} raycast={() => null} renderOrder={-1} />
 }
 
 /**

@@ -3,7 +3,7 @@ import { type Finish, finishOf } from '../model/finishes.ts'
 
 const chip = (f: Finish): CSSProperties => ({
   backgroundColor: f.color,
-  backgroundImage: f.texture ? `url(/textures/${f.texture}/color.jpg)` : undefined,
+  backgroundImage: f.texture ? `url(/textures/${f.texture}/color.webp)` : undefined,
 })
 
 export function Swatches(props: { label: string; value: string; choices: Finish[]; onChange: (finish: string) => void }) {

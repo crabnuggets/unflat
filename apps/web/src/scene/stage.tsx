@@ -26,8 +26,10 @@ import { youAreHere } from './marker.ts'
 import { FloorAbove, Outside } from './outside.tsx'
 import { PlanWalls } from './plan-walls.tsx'
 import { reveals, triangles } from './reveals.ts'
+import { Still } from './still/still.tsx'
 import { syncScene } from './sync.ts'
 import { Tape } from './tape.tsx'
+import { trims } from './trim.ts'
 
 type Controls = ComponentRef<typeof OrbitControls>
 
@@ -81,9 +83,10 @@ export function Stage({ onReady }: { onReady: () => void }) {
       <Reveals flat={flat} design={design} />
       <SceneEnvironment />
       {view === 'plan' && <PlanWalls flat={flat} />}
-      {daylight && <Outside flat={flat} />}
+      {daylight && <Outside flat={flat} minutes={minutes} />}
       {daylight && <FloorAbove flat={flat} />}
       {daylight && <Fill flat={flat} minutes={minutes} />}
+      {daylight && <Still flat={flat} design={design} minutes={minutes} />}
       <Picking />
       <Tape />
       <Annotations />
@@ -363,7 +366,7 @@ function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design:
 function Reveals({ flat, design }: { flat: Flat; design: Design }) {
   const groups = useMemo(() => {
     const byFinish = new Map<string, ReturnType<typeof reveals>>()
-    for (const r of reveals(flat, design)) byFinish.set(r.finish, [...(byFinish.get(r.finish) ?? []), r])
+    for (const r of [...reveals(flat, design), ...trims(flat, design)]) byFinish.set(r.finish, [...(byFinish.get(r.finish) ?? []), r])
     return [...byFinish].map(([finish, list]) => {
       const { position, normal, uv } = triangles(list)
       const geometry = new BufferGeometry()

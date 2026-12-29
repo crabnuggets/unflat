@@ -5,7 +5,7 @@ import { OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import { Canvas, type RootState, useThree } from '@react-three/fiber'
 import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MeshBasicMaterial, Vector3 } from 'three'
+import { MeshStandardMaterial, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Point } from '../src/model/schema.ts'
 import { spotNodeId } from '../src/scene/build-scene.ts'
@@ -29,7 +29,7 @@ vi.mock('@pascal-app/viewer', async () => {
     Viewer: ({ children }: { children: ReactNode }) =>
       createElement(Canvas, { gl: noGpu as never, frameloop: 'never', resize: { debounce: 0 } }, createElement(PascalCamera), children),
     SceneEnvironment: () => null,
-    resolveMaterialRef: () => new MeshBasicMaterial(),
+    resolveMaterialRef: () => new MeshStandardMaterial(),
     useFirstPersonHud: () => null,
   }
 })

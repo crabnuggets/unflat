@@ -27,6 +27,7 @@ export const items = new Map([
   item('vanity-oak-600', 'vanity', [600, 460, 860]),
   item('wc-white', 'wc', [370, 680, 780]),
   item('shelf-wall', 'wall-shelf', [900, 220, 240], { mount: 'wall' }),
+  item('floor-lamp-paper', 'floor-lamp', [450, 450, 1500], { light: [0, 0, 930] }),
   item('lamp-table', 'table-lamp', [260, 260, 320]),
 ])
 
