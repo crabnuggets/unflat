@@ -108,6 +108,8 @@ export const Item = z.object({
   price: z.number().min(0).optional(),
   /** A plain box of the right size, standing in until the piece is modelled. */
   placeholder: z.boolean().optional(),
+  /** The name of its model files on Cloudflare, made from their contents. Only in a shared copy. */
+  file: z.string().optional(),
 })
 export type Item = z.infer<typeof Item>
 

@@ -62,6 +62,8 @@ interface State {
   looking: boolean
   /** Set while choosing furniture: a new piece for a room, or another option for a spot. */
   adding: { room: string } | { spot: string } | null
+  /** Whether the panel for sharing this design is open. */
+  sharing: boolean
   comments: Comment[]
   /** Set while adding a comment: until the user clicks where the pin goes, while a picture is taken, then while they write. */
   commenting: 'placing' | 'taking' | Draft | null
@@ -95,6 +97,7 @@ export const useStore = create<State>(() => ({
   pointingAt: null,
   looking: false,
   adding: null,
+  sharing: false,
   comments: [],
   commenting: null,
   focus: 0,
@@ -440,7 +443,12 @@ export async function addItem(input: NewItem) {
 // Looking around
 
 export function select(selection: Selection) {
-  set({ selection, trying: null, adding: null, commenting: null })
+  set({ selection, trying: null, adding: null, sharing: false, commenting: null })
+}
+
+export function openSharing() {
+  select(null)
+  set({ sharing: true })
 }
 
 /** Waits for a click where the pin goes, or stops waiting. */
@@ -522,7 +530,11 @@ export async function deleteDesign(id: string) {
   if (!gone || !other) return
   if (design?.id === id) await openDesign(other.id)
   if (get().design?.id === id) return
-  await api.remove(id)
+  try {
+    await api.remove(id)
+  } catch (error) {
+    return set({ notice: { text: (error as Error).message } })
+  }
   const back = async () => {
     await api.restore(id)
     set({

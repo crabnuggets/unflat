@@ -3,8 +3,10 @@ import { createServer } from 'node:http'
 import { dirname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { handle } from './api.ts'
+import { dataDir } from './data-dir.ts'
 import { sendFile } from './files.ts'
 import { openStorage } from './open.ts'
+import { Sharing } from './sharing.ts'
 
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '../dist')
 if (!existsSync(join(dist, 'index.html'))) {
@@ -13,11 +15,12 @@ if (!existsSync(join(dist, 'index.html'))) {
 }
 
 const storage = openStorage()
+const sharing = new Sharing(storage, dataDir())
 const port = Number(process.env.PORT ?? 5180)
 
 // Only this computer can reach it: the floor plan is private and there is no sign-in yet.
 createServer((req, res) => {
-  if (handle(storage, req, res)) return
+  if (handle(storage, req, res, sharing)) return
   const path = (req.url ?? '/').split('?')[0]!
   const wanted = normalize(join(dist, path))
   const page = path.startsWith('/guest/') ? 'guest/index.html' : 'index.html'

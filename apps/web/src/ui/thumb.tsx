@@ -11,7 +11,7 @@ export function Thumb({ item }: { item: Item | undefined }) {
     )
   return (
     <span className="thumb">
-      <img src={`/models/${item.id}.webp`} alt="" loading="lazy" width="64" height="64" />
+      <img src={`/models/${item.file ?? item.id}.webp`} alt="" loading="lazy" width="64" height="64" />
     </span>
   )
 }

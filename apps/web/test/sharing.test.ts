@@ -1,0 +1,211 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Me } from '../cloud/worker.ts'
+import { ownersOwn, settingsFile, Sharing } from '../server/sharing.ts'
+import type { Storage } from '../server/storage.ts'
+import { designOf, items, sampleFlat, spot, temporaryStorage } from './fixtures.ts'
+
+// The Worker is a separate program, which is slow when the computer is busy.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 30_000 })
+
+const KEY = 'the-key'
+let worker: Miniflare
+let address: string
+
+beforeAll(async () => {
+  worker = new Miniflare(
+    // The newer form of these options is made for tools like Wrangler, and much longer.
+    convertV4MiniflareOptions({
+      modules: true,
+      script: stripTypeScriptTypes(readFileSync(join(import.meta.dirname, '../cloud/worker.ts'), 'utf8')),
+      compatibilityDate: '2026-12-17',
+      d1Databases: ['DB'],
+      kvNamespaces: ['FILES'],
+      bindings: { OWNER: 'Alex', OWNER_KEY: KEY, BUILD: 'one' },
+    }),
+  )
+  address = (await worker.ready).origin
+  await fetch(`${address}/api/owner/tables`, { method: 'POST', headers: { authorization: `Bearer ${KEY}` } })
+})
+afterAll(() => worker.dispose())
+
+let storage: Storage
+let sharing: Sharing
+let build = 'one'
+
+const connect = (to = address) => {
+  const dir = dirname(storage.models)
+  writeFileSync(settingsFile(dir), JSON.stringify({ address: to, key: KEY, owner: 'Alex' }))
+  return new Sharing(storage, dir, () => build)
+}
+
+async function view() {
+  const now = await sharing.view()
+  if (!now.ready) throw new Error(now.reason)
+  return now
+}
+
+beforeEach(async () => {
+  // As in a test or a worktree, wherever this runs.
+  vi.stubEnv('UNFLAT_DATA', 'temporary')
+  build = 'one'
+  storage = temporaryStorage()
+  storage.saveFlat(sampleFlat)
+  for (const id of ['sofa-linen-oak', 'coffee-oak-round']) storage.addItem(items.get(id)!, Buffer.from(`model of ${id}`))
+  storage.saveDesign({ ...designOf(spot('sofa', 'sofa-linen-oak', [500, 1900])), id: 'one', name: 'One' }, 0)
+  const two = designOf(spot('sofa', 'sofa-linen-oak', [500, 1900]), spot('coffee', 'coffee-oak-round', [1500, 1900]))
+  storage.saveDesign({ ...two, id: 'two', name: 'Two' }, 0)
+  sharing = connect()
+  const { guests, shares } = await view()
+  for (const guest of guests) await sharing.changeGuest('DELETE', guest.id)
+  for (const share of shares) await sharing.stop(share.design)
+})
+
+/** Adds a guest who may see these designs. */
+async function invite(name: string, ...designs: string[]) {
+  await sharing.addGuest(name)
+  const { id, link } = (await view()).guests.at(-1)!
+  for (const design of designs) await sharing.changeGuest('PUT', `${id}/designs/${design}`)
+  return { id, link }
+}
+
+const open = (link: string, origin = address) =>
+  fetch(`${address}/api/session`, { method: 'POST', headers: { origin }, body: JSON.stringify(link.split('#')[1]) })
+
+/** What a guest's browser gets after opening their link. */
+async function browse(link: string) {
+  const cookie = (await open(link)).headers.get('set-cookie')!.split(';')[0]!
+  return (path: string) => fetch(address + path, { headers: { cookie } })
+}
+
+/** The designs and models that a guest can get. */
+async function seen(get: Awaited<ReturnType<typeof browse>>) {
+  const me = (await (await get('/api/me')).json()) as Me
+  const copies = await Promise.all((me.designs ?? []).map(async ({ id }) => (await get(`/api/designs/${id}/copy`)).json()))
+  return { me, copies, models: copies.flatMap(({ copy }) => copy.items.map((item: any) => `/models/${item.file}.glb`)) }
+}
+
+describe('a guest', () => {
+  it('sees the designs they may see, with their furniture, and no others', async () => {
+    await sharing.share('one')
+    await sharing.share('two')
+    const mum = await browse((await invite('Mum', 'one')).link)
+    const dad = await browse((await invite('Dad', 'one', 'two')).link)
+
+    const { me, copies, models } = await seen(mum)
+    expect(me).toMatchObject({ name: 'Mum', owner: 'Alex', designs: [{ name: 'One' }] })
+    expect(copies).toMatchObject([{ version: 1, copy: { design: { name: 'One' } } }])
+    expect(await (await mum(models[0])).text()).toBe('model of sofa-linen-oak')
+
+    const both = await seen(dad)
+    const two = both.me.designs.find((d) => d.name === 'Two')!
+    expect((await mum(`/api/designs/${two.id}/copy`)).status).toBe(404)
+    const coffee = both.models.find((path) => !models.includes(path))!
+    expect((await dad(coffee)).status).toBe(200)
+    expect((await mum(coffee)).status).toBe(404)
+  })
+
+  it('gets nothing without a link, or from another site', async () => {
+    await sharing.share('one')
+    const { link } = await invite('Mum', 'one')
+    const { me, models } = await seen(await browse(link))
+    for (const path of ['/api/me', `/api/designs/${me.designs[0]!.id}/copy`, models[0]!, '/api/owner/state'])
+      expect((await fetch(address + path)).status).toBe(401)
+    expect((await fetch(`${address}/api/owner/state`, { headers: { authorization: 'Bearer wrong' } })).status).toBe(401)
+    expect((await open(`${address}/#${'0'.repeat(64)}`)).status).toBe(401)
+    expect((await open(link, 'https://evil.example')).status).toBe(403)
+  })
+
+  it('is shut out at once by a new link, by removing them, and when sharing stops', async () => {
+    await sharing.share('one')
+    const mum = await invite('Mum', 'one')
+    const old = await browse(mum.link)
+    await sharing.changeGuest('POST', `${mum.id}/link`)
+    expect((await old('/api/me')).status).toBe(401)
+
+    const { link } = (await view()).guests[0]!
+    const get = await browse(link)
+    const { me, models } = await seen(get)
+    await sharing.stop('one')
+    expect((await seen(get)).me.designs).toEqual([])
+    expect((await get(`/api/designs/${me.designs[0]!.id}/copy`)).status).toBe(404)
+    expect((await get(models[0])).status).toBe(404)
+
+    await sharing.changeGuest('DELETE', mum.id)
+    expect((await get('/api/me')).status).toBe(401)
+    expect((await open(link)).status).toBe(401)
+  })
+
+  it('never gets a secret back, or the ID of a design', async () => {
+    await sharing.share('one')
+    const { link } = await invite('Mum', 'one')
+    const get = await browse(link)
+    const { me } = await seen(get)
+    const copy = await get(`/api/designs/${me.designs[0]!.id}/copy`)
+    const said = [await (await open(link)).text(), JSON.stringify(me), await copy.text(), JSON.stringify([...copy.headers])].join()
+    for (const secret of [link.split('#')[1]!, KEY, '"one"']) expect(said).not.toContain(secret)
+  })
+})
+
+describe('the owner', () => {
+  it('replaces the copy, and keeps only the models that a shared design uses', async () => {
+    await sharing.share('one')
+    await sharing.share('two')
+    const get = await browse((await invite('Dad', 'one', 'two')).link)
+    const { models } = await seen(get)
+    const files = async () => (await (await worker.getKVNamespace('FILES')).list()).keys.map((key) => key.name)
+    expect(await files()).toHaveLength(2)
+
+    storage.saveDesign({ ...storage.design('two').design, spots: [], name: 'Empty' }, 1)
+    expect((await sharing.share('two')).ready && (await view()).shares).toMatchObject([{ name: 'Empty', version: 2 }, { name: 'One' }])
+    expect(await files()).toEqual([models[0]!.slice('/models/'.length)])
+    expect((await seen(get)).copies).toMatchObject([{ version: 2, copy: { items: [] } }, { version: 1 }])
+  })
+
+  it('cannot share from another build than the one on Cloudflare, or after building again', async () => {
+    build = 'two'
+    await expect(sharing.share('one')).rejects.toThrow('Restart')
+    await expect(connect().share('one')).rejects.toThrow('pnpm cloud')
+    expect((await view()).shares).toEqual([])
+    // The mark from before the upload is gone, so the design can be deleted.
+    storage.deleteDesign('one')
+  })
+
+  it('cannot delete a design that guests can see', async () => {
+    await sharing.share('one')
+    expect(() => storage.deleteDesign('one')).toThrow('Stop sharing')
+    await sharing.stop('one')
+    storage.deleteDesign('one')
+  })
+})
+
+describe('the real cloud', () => {
+  it('is out of reach for a test and a worktree, whatever the settings say', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch')
+    for (const real of ['https://unflat.example.workers.dev', 'https://localhost.example', 'https://127.0.0.1.example']) {
+      expect(await connect(real).view()).toMatchObject({ ready: false, reason: expect.stringContaining('main checkout') })
+      await expect(connect(real).share('one')).rejects.toThrow('main checkout')
+      await expect(connect(real).stop('one')).rejects.toThrow('main checkout')
+    }
+    expect(fetched).not.toHaveBeenCalled()
+    fetched.mockRestore()
+  })
+
+  it('is only for a checkout whose .git is a folder, with its own data', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'unflat-'))
+    vi.stubEnv('UNFLAT_DATA', '')
+    expect(ownersOwn(dir)).toBe(false)
+    writeFileSync(join(dir, '.git'), 'gitdir: elsewhere')
+    expect(ownersOwn(dir)).toBe(false)
+    rmSync(join(dir, '.git'))
+    mkdirSync(join(dir, '.git'))
+    expect(ownersOwn(dir)).toBe(true)
+    vi.stubEnv('UNFLAT_DATA', 'copy')
+    expect(ownersOwn(dir)).toBe(false)
+    rmSync(dir, { recursive: true })
+  })
+})

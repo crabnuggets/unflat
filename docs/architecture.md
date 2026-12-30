@@ -29,7 +29,9 @@
 | Sockets and light switches | Real positions in the flat's data, or none at all | They decide where lamps and the TV can go, so a made-up one could be planned around. Like doors, they are a record of the flat and not a choice in a design | The user wants to plan new ones |
 | Adding fittings to a flat | In the flat's JSON, with `pnpm load` | A flat already comes in this way. It is done once, after measuring, so it did not need a screen or an MCP tool | They need changing often |
 | Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages cover what Unflat needs, and no plugin was needed | Unflat needs a change inside Pascal that Pascal will not accept |
-| Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | Sharing needs a hosted server |
+| Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | |
+| Server for guests | One Cloudflare Worker, `cloud/worker.ts`, with its own small API | It only hands out copies, so the app's server and `Storage` do not have to run in both places | The owner wants to change designs from a second device |
+| Guests' access | A personal link for each guest, and a list of who may see what | No accounts, passwords or emails for family to deal with. Cloudflare Access with an emailed PIN needs a payment card, and can still be put in front | Links get passed around |
 | Claude's access to designs | An MCP server that Claude Code starts, `server/mcp.ts`. It opens the same database as the app | It works when the app is closed, and the private server gets no new way in | Something other than Claude Code on this computer needs it |
 | Colours outside the list of finishes | A finish is an ID, or an ID and a colour, such as `oak-light#7a4e33` | Every mood board has its own colours. In the text of a finish they need no storage, and copying and undo already work. A longer list would crowd every row of swatches | The user wants to name and reuse their own colours |
 | Comments | Stored beside the design, not in it | Undo would take them back, and writing one while Claude edits would be a save conflict | |
@@ -38,8 +40,7 @@
 | Furniture models | Claude + Blender first, [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) for soft or sculpted shapes | Exact dimensions, easy to edit, no per-model fee | Using TRELLIS.2 by hand gets tedious |
 | Model format | GLB | Every modelling method can export it | A method we need cannot export it |
 | Local storage | SQLite and files in `data/` | Free and private | |
-| Shared storage | Cloudflare D1 (database) and R2 (files) | 10 GB of free file storage and no download charges | Cloudflare changes its free limits |
-| Build order | Local first, sharing later | Hosting is not needed until a design is shared | |
+| Shared storage | Cloudflare D1 (database) and Workers KV (files) | Both work without a payment card, so nothing can be charged. R2 has more room but needs a card | Models outgrow 1 GB, or Cloudflare changes its free limits |
 
 ## Data rules
 
@@ -58,12 +59,12 @@
 - With no fittings recorded, `get_design` leaves the field out. An empty list would say that the flat has no sockets.
 - Saving a design drops fields that the running code does not know. Worktrees share `data/`, so an older server still running in one of them removes the curves of any design it saves.
 - Scenes refer to models by ID, never by a path on one computer.
-- All loading and saving goes through one storage layer, so local and cloud storage are interchangeable.
+- All loading and saving on this computer goes through `Storage`. Everything to and from the cloud goes through `server/sharing.ts`.
 - A design is saved with the version it was loaded as. If another window or Claude saved in between, the save is refused and the app offers to load the newer one.
 - The app asks for newer versions every second, because they can come from another process. It loads one by itself only if nothing is unsaved, and the change can be undone.
 - The app and the MCP server change designs through `model/changes.ts`, so that Claude cannot do what the app would not.
 - The MCP server's messages go through stdout. Anything else printed there breaks it, so server code logs to stderr.
-- Deleting a design only hides it.
+- Deleting a design only hides it. It is refused while guests can see the design. `Storage` keeps its own list of those, because it also has to work without a connection.
 - A pin on a piece is kept from the piece's own position, and one on a wall by the wall and its side. The side cannot be worked out later, because a wall can bend past where the pin was.
 - A comment has no version. `changeComment` reads and writes it in one step, because the user and Claude can reply at the same moment.
 - A `pnpm export` from before there were comments or fittings leaves them out without saying so. So does an older `pnpm load` with fittings.
@@ -74,14 +75,31 @@
 
 ## Sharing
 
-Hosting is not built yet, so `Preview as guest` is the only way to see a shared copy.
-
 - A design is only changed on the owner's computer. A guest gets a copy of it, which is replaced whole, so there is nothing to merge and the cloud never has the only version.
 - `model/snapshot.ts` makes the copy. It lists every field of a flat, a design and an item and says whether it leaves the computer, so the typecheck fails when someone adds a field without deciding that.
 - Hidden pieces, options that were not chosen, prices, shop links, notes and the flat's own name stay behind. Names of rooms, pieces and the design go out, because a guest needs them. The preview is where the owner checks them.
 - The place is rounded to whole degrees, which is enough for the sun. It hides less than it sounds: the layout and the exact compass bearing can still tell which block it is.
 - The guest page only reads the copy, so the preview shows what a guest would see. It uses the app's own store and scene. `guest` in the store is what stops changes, and a new way to change a design has to go through `edit()` for that to hold.
-- It fetches nothing from other addresses. None of our models are compressed. Compressed ones would make Pascal fetch a decoder from another site, unless `configureViewer` says where ours is.
+- It fetches nothing from other addresses, and on Cloudflare its Content-Security-Policy stops it from trying. None of our models are compressed. Compressed ones would make Pascal fetch a decoder from another site, unless `configureViewer` says where ours is.
+
+**Who can look**
+
+- The secret in a link comes after `#`, so it is not sent to a chat app that makes a preview, or written to a log. The page swaps it for a cookie that its own code cannot read. The Worker checks the guest and the design on every request, also for each model.
+- The secrets are stored as they are, so that the Share panel can copy a link again. The owner's key is different from all of them.
+- Whoever has a link can look until it is replaced. A page that is already open stays open.
+- Opening another link replaces the cookie, so the owner who tries out a guest's link counts as that guest.
+
+**What the code enforces**
+
+- Only the main checkout, with `UNFLAT_DATA` unset, can reach the real cloud. Everything else may only use this computer, whatever its `cloud.json` says, because a copied data folder brings that file along. Two cases get past this: a second full clone with the data folder copied into it counts as the owner's computer, and `wrangler deploy` typed by hand does not ask.
+- The guest page and the copies have to be from the same version of Unflat. `pnpm build` writes a fingerprint of what goes to Cloudflare, `pnpm cloud` sends that same build, and sharing is refused if the two differ. After a deploy, the Share panel asks for an update of the older copies.
+- `cloud/bundle.ts` refuses files it does not expect. Pascal's bundled 3D models are [not covered by its MIT licence](https://github.com/pascalorg/editor/blob/main/ASSETS.md), so they must never be on the page.
+
+**Models**
+
+- A model's name in the cloud is the hash of its contents, so it is uploaded once and a browser never asks for it again. `item.file` has that name, and only in a shared copy.
+- A model that no shared design uses is deleted at the next Update or Stop.
+- The Worker may only compute for 10 ms per request on the free plan. So it passes copies on as text, without parsing them.
 
 ## Working with Pascal
 
@@ -143,7 +161,9 @@ apps/web/src/model/   Flats, designs and furniture: the format, and the rules fo
 apps/web/src/scene/   Turns a design into a Pascal scene, plus the camera and lighting
 apps/web/src/state/   The open design, undo and saving
 apps/web/src/ui/      Panels and controls
-apps/web/server/      Storage, the API, backups and the MCP server
+apps/web/server/      Storage, the API, backups, sharing and the MCP server
+apps/web/src/guest/   The page for guests
+apps/web/cloud/       What runs on Cloudflare, and the command that puts it there
 packages/pipeline/    Blender scripts that build the furniture
 .claude/skills/       Instructions for making furniture, for mood boards and for comments
 data/                 Floor plan, photos, mood boards, comment pictures, models, database (not in Git)

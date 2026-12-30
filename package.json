@@ -12,6 +12,7 @@
     "start": "pnpm --filter web start",
     "export": "pnpm --filter web run export",
     "load": "pnpm --filter web run load",
+    "cloud": "pnpm --filter web run cloud",
     "test": "pnpm --filter web test",
     "typecheck": "pnpm --filter web typecheck",
     "lint": "oxlint",

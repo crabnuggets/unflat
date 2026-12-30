@@ -28,5 +28,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# The app's database, wherever UNFLAT_DATA points
+# The app's database and the key to the guest page, wherever UNFLAT_DATA points
 unflat.db*
+cloud.json

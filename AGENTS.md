@@ -9,6 +9,7 @@ A to-scale 3D model of a BTO flat for planning interiors. See [README.md](README
 - Put floor plans, photos, addresses or anything else from `data/` in commits, issues or pull requests. This repo is public.
 - Fork or patch Pascal. Use its packages and plugin system. If they are not enough, stop and say so.
 - Change a furniture item's locked size to make it look right.
+- Run `pnpm cloud`, or Wrangler, against the user's Cloudflare account. To work on sharing, set `UNFLAT_DATA` to a temporary folder and run `pnpm cloud --local`, which stays on this computer. Then start the app with the same `UNFLAT_DATA`.
 
 ## Read first
 

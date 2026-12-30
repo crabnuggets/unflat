@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
 /**
  * Git worktrees share the main checkout's data, because `data/` is not in Git and deleting a

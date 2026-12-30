@@ -1,2 +1,6 @@
 packages:
   - apps/*
+# Both only check that their program for this system was installed.
+allowBuilds:
+  esbuild: false
+  workerd: false
