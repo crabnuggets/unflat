@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { DefaultLoadingManager } from 'three'
 import { useStore } from '../state/store.ts'
-import { capturing } from './capture.tsx'
+import { capturing, viewOf } from './capture.tsx'
 
 /** Seconds after a change until Pascal's light has faded to its new level, the rooms are lit again and edges are smooth. */
 const SETTLED = 3
@@ -42,10 +42,9 @@ export function DrawOnChange() {
   }, [])
 
   // After the camera has moved for this frame and before Pascal draws.
-  useFrame(({ camera, size, viewport }, delta) => {
+  useFrame((root, delta) => {
     const now = state.current
-    const lens = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].map((e) => e.toFixed(4))
-    const view = [...lens, size.width, size.height, viewport.dpr].join()
+    const view = viewOf(root)
     const changed = now.changed || view !== now.view || capturing()
     now.changed = false
     now.view = view

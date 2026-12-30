@@ -1,39 +1,47 @@
-import { useFrame, useThree } from '@react-three/fiber'
+import { type RootState, useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
-import { Matrix4 } from 'three'
 
-let wanted: ((picture: string) => void)[] = []
+let wanted: { after: number; take: (canvas: HTMLCanvasElement) => void }[] = []
+/** Frames since the view last moved. */
+let still = 0
 
-/** A picture of the 3D view, taken once the camera has stopped. */
-export const capture = () =>
-  new Promise<string>((resolve) => {
-    wanted.push(resolve)
+/** Pascal smooths edges over several frames, so a picture is better a few frames after the view moved. */
+const wait = <T,>(after: number, read: (canvas: HTMLCanvasElement) => T) =>
+  new Promise<T>((resolve) => {
+    wanted.push({ after, take: (canvas) => resolve(read(canvas)) })
   })
+
+/** A picture of the 3D view, taken once it has settled from what changes on the page now. */
+export const capture = () => {
+  still = 0
+  return wait(16, (canvas) => canvas.toDataURL('image/webp', 0.92))
+}
+
+/** Reads the canvas as the user sees it now. That is the next frame, unless the view has only just stopped. */
+export const captureNow = <T,>(read: (canvas: HTMLCanvasElement) => T) => wait(4, read)
 
 /** Whether a picture is about to be taken, so Pascal has to be drawing. */
 export const capturing = () => wanted.length > 0
 
-/** Frames without movement before the picture. Pascal smooths edges over several frames. */
-const SETTLED = 16
+/**
+ * What the camera sees. Rounded, because after a drag it eases on for 10 seconds by amounts that nobody can see.
+ * `toFixed` would not do: values near zero change between 0.0000 and -0.0000.
+ */
+export const viewOf = ({ camera, size, viewport }: RootState) => {
+  const lens = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].map((e) => Math.round(e * 10_000))
+  return [...lens, size.width, size.height, viewport.dpr].join()
+}
 
 /** A WebGPU canvas can only be read in the same task that drew it, so this runs after Pascal draws. */
 export function Camera() {
-  const { gl, camera, size } = useThree()
-  const last = useRef({ view: new Matrix4(), size, frames: 0 })
-  useFrame(() => {
-    if (wanted.length === 0) {
-      last.current.frames = 0
-      return
-    }
-    const now = last.current
-    const same = now.size === size && now.view.equals(camera.matrixWorld)
-    now.size = size
-    now.view.copy(camera.matrixWorld)
-    now.frames = same ? now.frames + 1 : 0
-    if (now.frames < SETTLED) return
-    const picture = gl.domElement.toDataURL('image/webp', 0.92)
-    for (const resolve of wanted) resolve(picture)
-    wanted = []
+  const last = useRef('')
+  useFrame((state) => {
+    const view = viewOf(state)
+    still = view === last.current ? still + 1 : 0
+    last.current = view
+    const ready = wanted.filter((w) => still >= w.after)
+    wanted = wanted.filter((w) => still < w.after)
+    for (const { take } of ready) take(state.gl.domElement)
   }, 1000)
   return null
 }
