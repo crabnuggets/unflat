@@ -12,7 +12,7 @@ import { shaped } from '../model/shaped.ts'
 import { type Draft, select, useStore } from '../state/store.ts'
 import { useFlat, useShown } from '../state/use-shown.ts'
 import { clickedNode } from './build-scene.ts'
-import { capture } from './capture.tsx'
+import { captureNow } from './capture.tsx'
 
 const toPlace = ({ x, y, z }: Vector3): Place => [Math.round(x * 1000), Math.round(z * 1000), Math.round(y * 1000)]
 const toScene = ([x, y, height]: Place) => new Vector3(metres(x), metres(height), metres(y))
@@ -36,16 +36,13 @@ function pick(ray: Raycaster, scene: Object3D): { clicked: Clicked; at: Place } 
 const WIDEST = 1600
 
 /** The picture with a ring where the pin is. A ring, so that it does not hide what it is on. */
-async function ringed(picture: string, at: Vector3) {
-  const image = new Image()
-  image.src = picture
-  await image.decode()
+function ringed(source: HTMLCanvasElement, at: Vector3) {
   const canvas = document.createElement('canvas')
-  const scale = Math.min(1, WIDEST / image.width)
-  canvas.width = image.width * scale
-  canvas.height = image.height * scale
+  const scale = Math.min(1, WIDEST / source.width)
+  canvas.width = source.width * scale
+  canvas.height = source.height * scale
   const context = canvas.getContext('2d')!
-  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  context.drawImage(source, 0, 0, canvas.width, canvas.height)
   for (const [width, color] of [
     [9, '#fff'],
     [5, '#d3281c'],
@@ -61,7 +58,7 @@ async function ringed(picture: string, at: Vector3) {
 
 /** Puts a pin on what is clicked while the user is placing a comment, or on what the crosshair is on. */
 export function PlaceComment() {
-  const { camera, gl, scene, invalidate } = useThree()
+  const { camera, gl, scene, controls, invalidate } = useThree()
   const placing = useStore((s) => typeof s.commenting === 'string')
   const view = useStore((s) => s.view)
 
@@ -84,11 +81,14 @@ export function PlaceComment() {
         return useStore.setState({ notice: { text: 'There is nothing there to comment on' }, ...(aimed && { commenting: null }) })
       }
       useStore.setState({ commenting: 'taking' })
-      const taken = capture()
+      // After a drag, the view eases on for 10 seconds. The picture is of what was clicked, so it does not wait for that.
+      const orbit = controls as unknown as { enabled: boolean } | null
+      if (orbit) orbit.enabled = false
+      const taken = captureNow((source) => ringed(source, toScene(pinned.point).project(camera)))
       invalidate()
       const picture = await taken
-      const from = toPlace(camera.position)
-      const draft: Draft = { ...pinned, from, picture: await ringed(picture, toScene(pinned.point).project(camera)) }
+      if (orbit) orbit.enabled = true
+      const draft: Draft = { ...pinned, from: toPlace(camera.position), picture }
       // The user can cancel while the picture is taken, and place another pin.
       if (live && useStore.getState().commenting === 'taking') useStore.setState({ commenting: draft })
     }
@@ -122,7 +122,7 @@ export function PlaceComment() {
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('click', onClick)
     }
-  }, [placing, view, camera, gl, scene, invalidate])
+  }, [placing, view, camera, gl, scene, controls, invalidate])
   return null
 }
 
