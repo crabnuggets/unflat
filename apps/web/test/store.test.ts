@@ -172,7 +172,8 @@ describe('comments', () => {
     room: 'living',
     point: [1000, 1000, 0],
     from: [3000, 3000, 1600],
-    picture: 'data:image/webp;base64,UklGRg==',
+    seen: {} as HTMLCanvasElement,
+    picture: Promise.resolve('data:image/webp;base64,UklGRg=='),
   }
 
   it('shows a new comment, though an older list arrives after it', async () => {
