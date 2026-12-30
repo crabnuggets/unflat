@@ -111,11 +111,16 @@ export class Sharing {
   async share(id: string) {
     const { copy, version } = copyOf(this.storage, id)
     this.settings()
+    const before = this.storage.shared()
     this.uploading.add(id)
     try {
-      this.storage.setShared([...this.storage.shared(), id])
+      this.storage.setShared([...before, id])
       const state = await this.publish(id, copy, version)
       return this.shown(state)
+    } catch (error) {
+      // Or a design that was never shared could not be deleted.
+      if (!before.includes(id)) this.storage.setShared(this.storage.shared().filter((s) => s !== id))
+      throw error
     } finally {
       this.uploading.delete(id)
     }

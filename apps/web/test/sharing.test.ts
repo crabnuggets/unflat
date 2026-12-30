@@ -170,9 +170,9 @@ describe('the owner', () => {
     build = 'two'
     await expect(sharing.share('one')).rejects.toThrow('Restart')
     await expect(connect().share('one')).rejects.toThrow('pnpm cloud')
-    expect((await view()).shares).toEqual([])
-    // The mark from before the upload is gone, so the design can be deleted.
+    // It was not shared, so it can be deleted.
     storage.deleteDesign('one')
+    expect((await view()).shares).toEqual([])
   })
 
   it('cannot delete a design that guests can see', async () => {

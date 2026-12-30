@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -106,8 +106,7 @@ async function shareTrial(settings: Settings) {
   const items = new Map(storage.items().map((i) => [i.id, i]))
   await sharing.publish(TRIAL, snapshot(sampleFlat, { ...sampleDesign, name: 'Made-up flat' }, items), 1)
   // Last, because having a guest is what says that the setup is done.
-  await sharing.addGuest(owner)
-  const view = await sharing.view()
+  const view = await sharing.addGuest(owner)
   if (!view.ready) return
   const me = view.guests.at(-1)!
   await sharing.changeGuest('PUT', `${me.id}/designs/${TRIAL}`)
@@ -119,6 +118,7 @@ async function shareTrial(settings: Settings) {
 }
 
 async function finish(settings: Settings) {
+  mkdirSync(dir, { recursive: true })
   writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 })
   const { guests } = await live(settings)
   await refusesStrangers(settings)
