@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { boxModel } from '../src/model/box-model.ts'
+import { misplaced } from '../src/model/fittings.ts'
 import { Comment, Design, Flat, Item } from '../src/model/schema.ts'
 import { Conflict, type Storage } from './storage.ts'
 
@@ -58,7 +59,12 @@ export function loadData(storage: Storage, dir: string, path: string, replace: b
 
 function read(file: string): Flat | Item | Design | Comment {
   const data = JSON.parse(readFileSync(file, 'utf8'))
-  if ('walls' in data) return Flat.parse(data)
+  if ('walls' in data) {
+    const flat = Flat.parse(data)
+    const wrong = misplaced(flat)
+    if (wrong.length > 0) throw new Error(`Some sockets or switches cannot be where flat ${flat.id} has them:\n${wrong.join('\n')}`)
+    return flat
+  }
   if ('replies' in data) return Comment.parse(data)
   return 'size' in data ? Item.parse(data) : Design.parse(data)
 }

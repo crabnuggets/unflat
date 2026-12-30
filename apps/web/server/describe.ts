@@ -1,9 +1,10 @@
 import { coveProblems } from '../src/model/cove.ts'
 import { pinOf } from '../src/model/comments.ts'
 import { choicesFor } from '../src/model/finishes.ts'
+import { displaced, fittingRoom, pointOf } from '../src/model/fittings.ts'
 import { onWall, wallAxes } from '../src/model/geometry.ts'
 import { clearances, type Items, itemOf, problems, roomAt, roomOf } from '../src/model/layout.ts'
-import type { Comment, Design, Flat, Item, Opening, Room, Spot, Wall } from '../src/model/schema.ts'
+import type { Comment, Design, Fitting, Flat, Item, Opening, Room, Spot, Wall } from '../src/model/schema.ts'
 import { bendable, cornerKey, roundable, shaped, shapeOf } from '../src/model/shaped.ts'
 
 // What Claude reads. Fields that are not set are left out to keep replies short.
@@ -45,6 +46,23 @@ function describeOpening(flat: Flat, o: Opening) {
     rooms: [beside(1), beside(-1)].filter((r) => r !== undefined),
     opensInto: o.swing && beside(o.swing === 'a' ? 1 : -1),
   }
+}
+
+const describeFitting = (flat: Flat, f: Fitting) => ({
+  id: f.id,
+  kind: f.kind,
+  gangs: f.gangs,
+  room: fittingRoom(flat, f)?.id,
+  wall: f.wall,
+  position: pointOf(flat, f).map(Math.round),
+  height: f.height,
+})
+
+/** The sockets and switches, or nothing if the flat has none recorded: an empty list would say that a room has none. */
+function describeFittings(imported: Flat, flat: Flat, room?: string) {
+  if (imported.fittings.length === 0) return undefined
+  const gone = displaced(imported, flat).map((f) => ({ ...describeFitting(imported, f), gone: true }))
+  return [...flat.fittings.map((f) => describeFitting(flat, f)), ...gone].filter((f) => !room || f.room === room)
 }
 
 /** Walls and corners are given as imported, because that is how a change names them. */
@@ -107,6 +125,7 @@ export function describeDesign(design: Design, imported: Flat, items: Items, roo
     walls: imported.walls.map((w) => describeWall(w, imported, design)).filter((w) => !room || w.rooms.includes(room)),
     corners: imported.rooms.filter((r) => !room || r.id === room).flatMap((r) => describeCorners(r, imported, design)),
     openings: flat.openings.map((o) => describeOpening(flat, o)).filter((o) => !room || o.rooms.includes(room)),
+    fittings: describeFittings(imported, flat, room),
     spots: design.spots.map((s) => describeSpot(s, flat, design, items)).filter((s) => !room || s.room === room),
   }
 }
@@ -131,6 +150,7 @@ export function describeEdit(before: Design, after: Design, imported: Flat, item
       .filter((s) => old.get(s.id) !== s || texts(s, now, after) !== texts(s, was, before))
       .map((s) => describeSpot(s, now, after, items)),
     removed: before.spots.filter((s) => !kept.has(s.id)).map((s) => s.id),
+    displacedFittings: displaced(was, now).map((f) => f.id),
     coveProblems: now.rooms
       .map(({ id }) => ({ room: id, problems: covers(id, now, after) }))
       .filter((r) => r.problems.length > 0 && r.problems.join() !== covers(r.room, was, before).join()),

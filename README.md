@@ -20,7 +20,7 @@ With no data it opens a made-up one-bedroom flat. The flat is empty until you [b
 
 ## Use it
 
-- **Overview** shows the whole flat from a corner. **Plan** looks straight down and shows sizes and clearances. **Walk** puts you in the room at eye level, with a slider for the time of day.
+- **Overview** shows the whole flat from a corner. **Plan** looks straight down and shows sizes, clearances, and the [sockets and light switches](#add-your-sockets-and-light-switches) you have added. **Walk** puts you in the room at eye level, with a slider for the time of day.
 - Click a room on the small plan to go there, or click a piece of furniture to select it. Drag a piece to move it. It snaps to walls and warns you when it does not fit.
 - Each place for a piece is a spot, such as "Sofa". A spot holds several options, and switching between them never moves the spot. Point at an option to see it in place before you choose it.
 - Click a room and go to **Curves** to change its shape. You can add a cove, which is a curve between the walls and the ceiling, bend a wall, or round an outside corner. Curves belong to the design, so your other designs keep straight walls. Coves only show in **Walk**.
@@ -67,6 +67,16 @@ pnpm load data/flats/my-flat.json
 ```
 
 [`schema.ts`](apps/web/src/model/schema.ts) describes the format and [`sample.ts`](apps/web/server/sample.ts) is a small example. Check the rooms against the dimensions printed on the plan. The same command loads a design. Do not type `pnpm import`: that is a command of pnpm itself, and it deletes `pnpm-lock.yaml`.
+
+### Add your sockets and light switches
+
+Unflat shows none until you add them, because it does not know where yours are. Measure each one in millimetres: from a corner of the room to the middle of the plate, and from the floor up to the middle of the plate. Then give Claude Code the list, such as "bedroom, window wall, double socket, 450 from the left corner, 300 up", and ask it to add them to your flat.
+
+Claude adds them to `fittings` in the flat's JSON, which [`schema.ts`](apps/web/src/model/schema.ts) describes, and loads the file again. To get that JSON as it is now, run `pnpm export <folder>` and use the file in `<folder>/flats/`. Loading a flat again does not change its designs. If one cannot be where the file says, such as in a doorway, nothing is loaded and you are told which.
+
+Reload the page, then check them in **Plan**. A half disc on the wall is a socket and a dot on a stem is a switch, with one for each on the plate. In **Walk** you see the plates themselves.
+
+Sockets and switches only go on straight walls. If you bend a wall that has one, or round a corner where one is, that design does not show it and **Curves** says that it has to move.
 
 ## Back up your flat
 

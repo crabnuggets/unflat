@@ -25,5 +25,5 @@ You need the `unflat` tools. A comment asks for a change to this design. If its 
 ## When not to change anything
 
 - **It is not clear what the user wants**, such as "I don't like this". Ask one question on the pin, and offer two or three choices. Do not guess.
-- **Unflat cannot do it.** All the walls of a room have one finish, and walls, doors and windows cannot be moved or resized. Say so, and offer the nearest thing that can be done.
+- **Unflat cannot do it.** All the walls of a room have one finish, and walls, doors, windows, sockets and switches cannot be moved or resized. Say so, and offer the nearest thing that can be done.
 - **It needs a change to a furniture model or to the app**, such as "this towel looks stiff". Say so on the pin, and list these in the chat. Start on one only when the user says so there. That work goes into a public repo, so leave out the picture and everything about the user's home.

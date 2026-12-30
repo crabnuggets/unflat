@@ -23,6 +23,16 @@ export const sampleFlat = Flat.parse({
     { id: 'bath-door', wall: 'middle', kind: 'folding-door', at: 4350, width: 800, height: 2100, sill: 0, swing: 'a' },
     { id: 'bath-window', wall: 'east', kind: 'window', at: 4350, width: 600, height: 600, sill: 1500 },
   ],
+  fittings: [
+    { id: 'tv-sockets', wall: 'middle', side: 'b', kind: 'socket', gangs: 2, at: 1300, height: 300 },
+    { id: 'lamp-socket', wall: 'west', side: 'a', kind: 'socket', at: 700, height: 300 },
+    { id: 'dining-socket', wall: 'south', side: 'a', kind: 'socket', gangs: 2, at: 3000, height: 300 },
+    { id: 'entrance-switch', wall: 'south', side: 'a', kind: 'switch', gangs: 3, at: 4700, height: 1250 },
+    { id: 'bedside-sockets', wall: 'east', side: 'b', kind: 'socket', gangs: 2, at: 2350, height: 650 },
+    { id: 'bedroom-switch', wall: 'middle', side: 'a', kind: 'switch', gangs: 2, at: 2250, height: 1250 },
+    { id: 'bath-switch', wall: 'middle', side: 'b', kind: 'switch', at: 3700, height: 1250 },
+    { id: 'shaver-socket', wall: 'bath', side: 'b', kind: 'socket', at: 1450, height: 1250 },
+  ],
   // oxfmt-ignore
   rooms: [
     { id: 'living', name: 'Living and dining', kind: 'living', polygon: [[0, 0], [6000, 0], [6000, 5200], [0, 5200]] },

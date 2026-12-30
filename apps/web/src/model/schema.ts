@@ -41,6 +41,22 @@ export const Opening = z.object({
 })
 export type Opening = z.infer<typeof Opening>
 
+/** A power socket or a light switch, where it really is. A flat without any has none recorded, so nothing may be shown for it. */
+export const Fitting = z.object({
+  id: Id,
+  wall: Id,
+  /** The side of the wall it is on: `a` is left of the wall's direction on the plan, `b` is right. */
+  side: z.enum(['a', 'b']),
+  kind: z.enum(['socket', 'switch']),
+  /** How many sockets or switches share the plate. */
+  gangs: z.number().int().min(1).max(4).default(1),
+  /** Distance from the wall's start to the middle of the plate. */
+  at: z.number(),
+  /** Height of the middle of the plate above the floor. */
+  height: z.number().min(0),
+})
+export type Fitting = z.infer<typeof Fitting>
+
 export const Room = z.object({
   id: Id,
   name: z.string().min(1),
@@ -66,6 +82,7 @@ export const Flat = z.object({
   }),
   walls: z.array(Wall).min(1),
   openings: z.array(Opening),
+  fittings: z.array(Fitting).default([]),
   rooms: z.array(Room).min(1),
   /** How it was measured, and what was assumed. */
   notes: z.array(z.string()).default([]),

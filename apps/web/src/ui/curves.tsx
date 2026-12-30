@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { coveProblems } from '../model/cove.ts'
+import { displaced, fittingRoom } from '../model/fittings.ts'
 import { wallAxes } from '../model/geometry.ts'
 import { bendable, cornerKey, roundable, shapeOf } from '../model/shaped.ts'
 import { shape, useStore } from '../state/store.ts'
@@ -27,13 +28,21 @@ export function Curves({ room }: { room: string }) {
         },
       ]
     })
-    return { walls, corners: roundable(imported, room).map(({ at, behind }) => ({ at, name: `Corner of ${name(behind)}` })) }
+    return { walls, corners: roundable(imported, room).map(({ at, behind }) => ({ at, behind, name: `Corner of ${name(behind)}` })) }
   }, [imported, room])
   const covered = coveProblems(
     flat,
     design,
     flat.rooms.find((r) => r.id === room)!,
   )
+  // A curve that is changed from this room can also take a fitting from the room behind it.
+  const touched = new Set([room, ...corners.map((c) => c.behind), ...walls.map((w) => w.beyond)])
+  const gone = displaced(imported, flat).flatMap((f) => {
+    const own = fittingRoom(imported, f)
+    return own && touched.has(own.id)
+      ? [{ id: f.id, text: `A ${f.kind} in ${own.name} has to move, because the wall there is curved now` }]
+      : []
+  })
 
   return (
     <section>
@@ -68,6 +77,13 @@ export function Curves({ room }: { room: string }) {
             change={(by) => ({ do: 'bend', wall: id, into: by < 0 ? beyond : room, by: Math.abs(by) })}
           />
         ))}
+        {gone.length > 0 && (
+          <ul className="problems">
+            {gone.map(({ id, text }) => (
+              <li key={id}>{text}</li>
+            ))}
+          </ul>
+        )}
       </div>
       <p className="hint">
         {corners.length > 0 ? 'Coves and corners take a radius. ' : 'A cove takes its radius. '}
