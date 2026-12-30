@@ -9,7 +9,7 @@ export class NotFound extends Error {}
 /** Someone saved a newer version than the one being replaced. */
 export class Conflict extends Error {}
 
-/** All loading and saving goes through here, so a cloud store can replace it. */
+/** All loading and saving on this computer goes through here. */
 export class Storage {
   readonly models: string
   /** A picture of the view for each comment, named after it. */
@@ -109,6 +109,7 @@ export class Storage {
   /** Hides a design. The row is kept, so it can be restored. */
   deleteDesign(id: string) {
     this.design(id)
+    if (this.shared().includes(id)) throw new Conflict('Guests can still see this design. Stop sharing it first.')
     this.db.prepare('UPDATE designs SET deleted_at = ? WHERE id = ?').run(new Date().toISOString(), id)
   }
 
@@ -176,6 +177,16 @@ export class Storage {
 
   setOnScreen(id: string) {
     if (this.onScreen() !== id) this.db.prepare("INSERT OR REPLACE INTO settings VALUES ('on-screen', ?)").run(id)
+  }
+
+  /** The designs that guests can see, as far as this computer knows. */
+  shared(): string[] {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'shared'").get()
+    return row ? JSON.parse(row.value as string) : []
+  }
+
+  setShared(designs: string[]) {
+    this.db.prepare("INSERT OR REPLACE INTO settings VALUES ('shared', ?)").run(JSON.stringify([...new Set(designs)]))
   }
 
   /** Items whose model is present. One unreadable file must not hide the rest. */

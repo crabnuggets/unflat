@@ -1,12 +1,21 @@
+import { z } from 'zod'
 import { baseHeight, itemOf, type Items } from './layout.ts'
-import type { Design, Fitting, Flat, Item, Opening, Room, RoomFinish, RoundedCorner, Spot, Wall } from './schema.ts'
+import {
+  Design,
+  type Fitting,
+  Flat,
+  Item,
+  type Opening,
+  type Room,
+  type RoomFinish,
+  type RoundedCorner,
+  type Spot,
+  type Wall,
+} from './schema.ts'
 
 /** All that a guest gets of a design: what is drawn, and the names of things. */
-export interface SharedCopy {
-  flat: Flat
-  design: Design
-  items: Item[]
-}
+export const SharedCopy = z.object({ flat: Flat, design: Design, items: z.array(Item) })
+export type SharedCopy = z.infer<typeof SharedCopy>
 
 // Every field has to say whether it leaves the computer, so the typecheck fails when one is added
 // without deciding that. A field that only turns up in the data stays behind too.
@@ -121,6 +130,7 @@ const itemRules = only<Item>({
   note: blank(''),
   link: blank(undefined),
   price: blank(undefined),
+  file: blank(undefined),
 })
 
 /** What leaves the computer when a design is shared. Hidden pieces and the options that were not chosen stay behind. */

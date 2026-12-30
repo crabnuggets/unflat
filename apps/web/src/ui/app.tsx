@@ -20,6 +20,7 @@ import { DesignBar } from './design-bar.tsx'
 import { KeyPlan } from './key-plan.tsx'
 import { Notice } from './notice.tsx'
 import { RoomPanel } from './room-panel.tsx'
+import { SharePanel } from './share-panel.tsx'
 import { SpotList } from './spot-list.tsx'
 import { SpotPanel } from './spot-panel.tsx'
 import { Scene } from './scene.tsx'
@@ -43,15 +44,17 @@ export function App() {
 }
 
 function Workspace() {
+  const design = useStore((s) => s.design)!
   const selection = useStore((s) => s.selection)
   const adding = useStore((s) => s.adding)
   const commenting = useStore((s) => s.commenting)
+  const sharing = useStore((s) => s.sharing)
   const draft = typeof commenting === 'string' ? null : commenting
   const comparing = useStore((s) => s.comparison !== null)
   const looking = useStore((s) => s.looking)
   const dragging = useStore((s) => s.dragged !== null)
   // The panel takes its width from the view, which would slide away under a piece being dragged. So it waits for the drop.
-  const wanted = (selection !== null || adding !== null || draft !== null) && !comparing
+  const wanted = (selection !== null || adding !== null || draft !== null || sharing) && !comparing
   const [open, setOpen] = useState(wanted)
   if (open !== wanted && !dragging) setOpen(wanted)
   useShortcuts()
@@ -72,8 +75,10 @@ function Workspace() {
         <Notice />
       </Scene>
       {open && (
-        <aside className="inspector" aria-label={adding ? 'Furniture' : draft ? 'New comment' : 'Selection'}>
-          {adding ? (
+        <aside className="inspector" aria-label={sharing ? 'Share' : adding ? 'Furniture' : draft ? 'New comment' : 'Selection'}>
+          {sharing ? (
+            <SharePanel key={design.id} />
+          ) : adding ? (
             <Catalogue />
           ) : draft ? (
             <NewCommentPanel draft={draft} />

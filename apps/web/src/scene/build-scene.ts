@@ -263,7 +263,7 @@ function itemNode(flat: Flat, design: Design, spot: Spot, item: Item, items: Ite
       category: item.category,
       name: item.name,
       thumbnail: '',
-      src: `/models/${item.id}.glb`,
+      src: `/models/${item.file ?? item.id}.glb`,
       dimensions: [metres(w), metres(h), metres(d)],
       offset: [0, 0, 0],
       rotation: [0, 0, 0],

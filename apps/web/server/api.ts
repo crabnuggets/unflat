@@ -3,9 +3,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { type Comment, CommentChange, Design, NewComment, NewItem } from '../src/model/schema.ts'
-import { snapshot } from '../src/model/snapshot.ts'
 import { sendFile } from './files.ts'
 import { addNewItem } from './new-item.ts'
+import { CloudError, copyOf, type Sharing } from './sharing.ts'
 import { Conflict, NotFound, type Storage } from './storage.ts'
 
 const MAX_BODY = 5_000_000
@@ -38,7 +38,7 @@ function changed(comment: Comment, change: CommentChange): Comment {
   return { ...comment, state: 'open', replies: [...comment.replies, { by: 'user', text: change.reply, at: new Date().toISOString() }] }
 }
 
-async function route(storage: Storage, method: string, path: string, req: IncomingMessage) {
+async function route(storage: Storage, sharing: Sharing | undefined, method: string, path: string, req: IncomingMessage) {
   if (method === 'GET' && path === '/api/home') return { flats: storage.flats(), designs: storage.designs(), items: storage.items() }
 
   if (method === 'POST' && path === '/api/items') return addNewItem(storage, NewItem.parse(await body(req)))
@@ -57,11 +57,7 @@ async function route(storage: Storage, method: string, path: string, req: Incomi
       return storage.comments(id)
     }
   } else if (id && action === '/copy') {
-    if (method === 'GET') {
-      const { design, version } = storage.design(id)
-      const flat = storage.flats().find((f) => f.id === design.flat)!
-      return { copy: snapshot(flat, design, new Map(storage.items().map((i) => [i.id, i]))), version }
-    }
+    if (method === 'GET') return copyOf(storage, id)
   } else if (id && action) {
     if (method === 'POST' && action === '/restore') return storage.restoreDesign(id)
     if (method === 'POST') {
@@ -80,11 +76,25 @@ async function route(storage: Storage, method: string, path: string, req: Incomi
       return { version: storage.saveDesign(design, base) }
     }
   }
+
+  // The app in development is not the build that guests get.
+  if (!sharing && method === 'GET' && path === '/api/sharing')
+    return { ready: false, reason: 'Sharing works in the built app: run pnpm build, then pnpm start.' }
+  if (sharing) {
+    if (method === 'GET' && path === '/api/sharing') return sharing.view()
+    const design = path.match(/^\/api\/sharing\/designs\/([a-z0-9-]+)$/)?.[1]
+    if (method === 'POST' && design) return sharing.share(design)
+    if (method === 'DELETE' && design) return sharing.stop(design)
+    if (method === 'POST' && path === '/api/sharing/guests')
+      return sharing.addGuest(z.object({ name: z.string().trim().min(1).max(60) }).parse(await body(req)).name)
+    const guest = path.match(/^\/api\/sharing\/guests\/([0-9a-f-]+(?:\/link|\/designs\/[a-z0-9-]+)?)$/)?.[1]
+    if (guest) return sharing.changeGuest(method, guest)
+  }
   throw new NotFound(`Nothing at ${path}`)
 }
 
 /** Answers `/api`, `/models` and `/comments` requests. Returns false for anything else. */
-export function handle(storage: Storage, req: IncomingMessage, res: ServerResponse): boolean {
+export function handle(storage: Storage, req: IncomingMessage, res: ServerResponse, sharing?: Sharing): boolean {
   const path = (req.url ?? '/').split('?')[0]!
   const model = path.match(/^\/models\/([a-z0-9-]+\.(?:glb|webp))$/)?.[1]
   const picture = path.match(/^\/comments\/([a-z0-9-]+\.webp)$/)?.[1]
@@ -103,13 +113,14 @@ export function handle(storage: Storage, req: IncomingMessage, res: ServerRespon
     else send(res, 404, { error: `Nothing at ${path}` })
     return true
   }
-  route(storage, req.method ?? 'GET', path, req).then(
+  route(storage, sharing, req.method ?? 'GET', path, req).then(
     (value) => send(res, 200, value),
     (error: unknown) => {
       const message = error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message
       if (error instanceof NotFound) send(res, 404, { error: message })
       else if (error instanceof Conflict) send(res, 409, { error: message })
       else if (error instanceof TooLarge) send(res, 413, { error: message })
+      else if (error instanceof CloudError) send(res, 502, { error: message })
       else if (error instanceof z.ZodError || error instanceof SyntaxError) send(res, 400, { error: message })
       else {
         console.error(error)

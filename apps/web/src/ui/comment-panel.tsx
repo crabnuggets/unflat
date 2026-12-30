@@ -100,7 +100,8 @@ export function NewCommentPanel({ draft }: { draft: Draft }) {
 }
 
 const WHO = { user: 'You', claude: 'Claude' }
-const when = (at: string) => new Date(at).toLocaleString('en-SG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+export const when = (at: string) =>
+  new Date(at).toLocaleString('en-SG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
 export function CommentPanel({ id }: { id: string }) {
   const comment = useStore((s) => s.comments.find((c) => c.id === id))

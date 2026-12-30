@@ -1,6 +1,17 @@
-import { ChevronDown, Copy, Eye, Redo2, SquareSplitHorizontal, Trash2, Undo2 } from 'lucide-react'
+import { ChevronDown, Copy, Eye, Redo2, Share2, SquareSplitHorizontal, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { deleteDesign, duplicateDesign, flush, openDesign, redo, reload, renameDesign, undo, useStore } from '../state/store.ts'
+import {
+  deleteDesign,
+  duplicateDesign,
+  flush,
+  openDesign,
+  openSharing,
+  redo,
+  reload,
+  renameDesign,
+  undo,
+  useStore,
+} from '../state/store.ts'
 import { startComparing } from './compare.tsx'
 import { NameField } from './name-field.tsx'
 
@@ -132,6 +143,16 @@ export function DesignBar() {
           >
             <Eye size={16} aria-hidden="true" /> Preview as guest
           </a>
+          <button
+            type="button"
+            className="button wide"
+            onClick={() => {
+              setOpen(false)
+              openSharing()
+            }}
+          >
+            <Share2 size={16} aria-hidden="true" /> Share
+          </button>
         </div>
       )}
     </div>

@@ -2,7 +2,7 @@
 
 Unflat is a to-scale 3D model of a BTO flat that you can walk through in the browser. It is for planning the interior: furnish a few designs, swap one sofa for another in the same spot, and compare how the designs look.
 
-It runs on your own computer. Your floor plan, designs and furniture stay in `data/`, which is not in Git.
+It runs on your own computer. Your floor plan, designs and furniture stay in `data/`, which is not in Git. Nothing leaves it unless you [share a design](#share-a-design).
 
 ## Run it
 
@@ -47,6 +47,24 @@ Then tell Claude Code "address my comments". It changes the design you have open
 - A pin follows its piece when that moves. It keeps a picture of what you saw when you wrote it.
 - Undo does not remove comments, and a copy of a design starts without any.
 - You can edit a comment until it has a reply.
+
+## Share a design
+
+Family can look around a design in their own browser, also when your computer is off. They cannot change anything, and they never see prices, shop links, notes, hidden pieces or the options you did not choose. What they get is a copy on your own Cloudflare account. The free plan is enough, and needs no payment card.
+
+Set it up once, in your main checkout and not in a Git worktree:
+
+1. Make a free account at [cloudflare.com](https://dash.cloudflare.com/sign-up).
+2. Run `pnpm build`, then `pnpm cloud`. It opens Cloudflare in your browser to sign in, and asks what your guests call you.
+3. It shares a made-up flat with you and shows your link to it. Open that before you share your own flat.
+
+Then restart Unflat, open the menu on a design's name and choose **Share**. Press **Share this design**, add a person, and send them their link. There are no accounts or passwords: whoever has the link can look, so **New link** and **Remove** shut out the old one at once. Check **See what they get** first, because the names of the design, its rooms and its pieces do go out.
+
+- Guests keep seeing the same copy until you press **Update**.
+- Walking around needs a computer. A phone shows Overview and Plan.
+- **Stop sharing** deletes the copy and the models that only it used. Cloudflare keeps older versions of the database for 7 days, and a page that a guest has open stays open.
+- After you update Unflat, run `pnpm build` and `pnpm cloud` again. Then press Update on each design you share.
+- `data/cloud.json` holds the key to all this. `pnpm export` leaves it out. If you lose it, run `pnpm cloud` again.
 
 ## Start from a mood board
 
@@ -104,7 +122,7 @@ To add a real piece from its listing, ask Claude Code to use the [model-furnitur
 
 ## Not built yet
 
-- Sharing a design with other people. You can only [preview what they would see](#use-it).
+- Comments from the people you share a design with
 
 ## Docs
 
