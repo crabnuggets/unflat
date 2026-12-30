@@ -23,9 +23,12 @@ export const captureNow = <T,>(read: (canvas: HTMLCanvasElement) => T) => wait(4
 /** Whether a picture is about to be taken, so Pascal has to be drawing. */
 export const capturing = () => wanted.length > 0
 
-/** What the camera sees. Rounded, because after a drag it eases on for 10 seconds by amounts that nobody can see. */
+/**
+ * What the camera sees. Rounded, because after a drag it eases on for 10 seconds by amounts that nobody can see.
+ * `toFixed` would not do: values near zero change between 0.0000 and -0.0000.
+ */
 export const viewOf = ({ camera, size, viewport }: RootState) => {
-  const lens = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].map((e) => e.toFixed(4))
+  const lens = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].map((e) => Math.round(e * 10_000))
   return [...lens, size.width, size.height, viewport.dpr].join()
 }
 
