@@ -970,6 +970,36 @@ h3 {
   text-decoration: none;
 }
 
+.outgoing {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.outgoing label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem;
+}
+
+.outgoing input {
+  width: 16px;
+  height: 16px;
+  margin: 0.15rem 0 0;
+  accent-color: var(--tape);
+}
+
+.outgoing .said {
+  grid-column: 2;
+}
+
+.unread-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tape);
+}
+
 /* Comments */
 
 .pin {
@@ -990,6 +1020,10 @@ h3 {
 /* Waiting for the user to check it. */
 .pin[data-state="done"] {
   background: #3c6b4a;
+}
+
+.pin[data-state="unread"] {
+  background: var(--tape);
 }
 
 .pin[data-state="resolved"] {
@@ -1063,6 +1097,12 @@ h3 {
 
 .replies .quiet {
   display: block;
+}
+
+.unread {
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--tape-wash);
 }
 
 .write {

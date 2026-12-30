@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { CloudState } from '../cloud/worker.ts'
+import type { About, Answer, CloudMessage, CloudState } from '../cloud/worker.ts'
+import { type Comment, guestOf, Message, type Reply } from '../src/model/schema.ts'
 import { snapshot, type SharedCopy } from '../src/model/snapshot.ts'
 import type { SharingView } from '../src/state/api.ts'
 import { repo } from './data-dir.ts'
@@ -37,7 +38,17 @@ export function copyOf(storage: Storage, id: string): { copy: SharedCopy; versio
   return { copy: snapshot(flat, design, new Map(storage.items().map((i) => [i.id, i]))), version }
 }
 
-/** Uploads copies of designs, and changes who may see them. The cloud keeps the guest list. */
+/** Replies that go to guests, and ones that never do. A reply in neither list stays here until the owner has seen it. */
+export const Picked = z.object({ send: z.array(z.string()), hold: z.array(z.string()) })
+export type Picked = z.infer<typeof Picked>
+
+/** Names a reply by all that is in it, so that one the owner has not seen cannot take its place. */
+const keyOf = (comment: string, { by, text, at }: Reply) =>
+  createHash('sha256')
+    .update(JSON.stringify([comment, by, text, at]))
+    .digest('hex')
+
+/** Uploads copies of designs, changes who may see them, and collects what guests wrote. The cloud keeps the guest list. */
 export class Sharing {
   private readonly storage: Storage
   private readonly dir: string
@@ -63,7 +74,12 @@ export class Sharing {
     return settings
   }
 
-  private async cloud<T = CloudState>(method: string, path: string, body?: string | Uint8Array<ArrayBuffer>): Promise<T> {
+  private async cloud<T = CloudState>(
+    method: string,
+    path: string,
+    body?: string | Uint8Array<ArrayBuffer>,
+    read = (response: Response): Promise<unknown> => response.json(),
+  ): Promise<T> {
     const { address, key } = this.settings()
     let response: Response
     let answer: unknown
@@ -76,7 +92,7 @@ export class Sharing {
         redirect: 'error',
         signal: AbortSignal.timeout(60_000),
       })
-      answer = await response.json()
+      answer = await (response.ok ? read(response) : response.json())
     } catch (error) {
       console.error(error)
       throw new CloudError('Cloudflare did not answer. Check the internet connection and try again.')
@@ -85,15 +101,76 @@ export class Sharing {
     return answer as T
   }
 
+  /** Takes in what guests wrote. Returns whether that is everything. */
+  private async collect({ messages }: CloudState) {
+    let all = true
+    for (const { body, ...message } of messages) {
+      if (!this.storage.lacksMessage(message)) continue
+      const read = Message.safeParse({ ...JSON.parse(body), ...message })
+      if (!read.success) {
+        console.error(`Left out a message from a guest that is not valid: ${message.id}`)
+        continue
+      }
+      try {
+        const picture = message.comment
+          ? null
+          : await this.cloud<Uint8Array>('GET', `pictures/${message.id}`, undefined, (response) => response.bytes())
+        this.storage.addMessage(read.data, picture)
+      } catch (error) {
+        if (!(error instanceof CloudError)) throw error
+        // A picture can take a minute to get around on Cloudflare.
+        all = false
+      }
+    }
+    return all
+  }
+
+  /** Takes in the last messages, before something is deleted that they would go with. */
+  private async collectLast(state: CloudState) {
+    if (!(await this.collect(state)))
+      throw new CloudError('The last comments could not be collected, so nothing is deleted yet. Try again in a minute.')
+  }
+
+  /** What a guest gets to know about their comment, or null while the owner has not read it. */
+  private answerTo(message: string, cleared: Map<string, boolean>): Answer | null {
+    const comment = this.storage.comment(message)
+    if (!comment) return this.storage.isRejected(message) ? { state: 'rejected', replies: [] } : null
+    const sent = (reply: Reply): reply is Answer['replies'][number] => reply.by !== 'guest' && cleared.get(keyOf(message, reply)) === true
+    return { state: comment.state, replies: comment.replies.filter(sent) }
+  }
+
+  private answers(messages: CloudMessage[], design: string, cleared: Map<string, boolean>) {
+    return messages
+      .filter((m) => m.design === design && !m.comment)
+      .flatMap(({ id, answer: before }) => {
+        const answer = this.answerTo(id, cleared)
+        return answer ? [{ id, answer: JSON.stringify(answer), before }] : []
+      })
+  }
+
   /** What the Share panel shows. */
-  private shown({ build, guests, shares }: CloudState): SharingView {
+  private async shown(state: CloudState): Promise<SharingView> {
+    await this.collect(state)
+    const { build, guests, shares, messages } = state
     const { address } = this.settings()
+    const cleared = this.storage.cleared()
+    const unseen = (comment: Comment) =>
+      comment.replies.flatMap((reply) => {
+        const key = keyOf(comment.id, reply)
+        const { by, text } = reply
+        return by === 'guest' || cleared.has(key) ? [] : [{ key, guest: guestOf(comment)!, number: comment.number, by, text }]
+      })
     // Deleting a design asks for this, also when Cloudflare cannot be reached.
     this.storage.setShared([...shares.map((s) => s.design), ...this.uploading])
     return {
       ready: true,
       guests: guests.map(({ token, ...guest }) => ({ ...guest, link: `${address}/#${token}` })),
-      shares: shares.map(({ build: from, ...share }) => ({ ...share, outdated: from !== build })),
+      shares: shares.map(({ build: from, ...share }) => ({
+        ...share,
+        outdated: from !== build,
+        news: this.answers(messages, share.design, cleared).some(({ answer, before }) => answer !== before),
+        replies: messages.flatMap((m) => (m.design === share.design && this.storage.comment(m.id)) || []).flatMap(unseen),
+      })),
     }
   }
 
@@ -107,16 +184,18 @@ export class Sharing {
     return this.shown(await this.cloud('GET', 'state'))
   }
 
-  /** Shares a design, or replaces the copy that guests see. */
-  async share(id: string) {
+  /** Shares a design, or replaces the copy that guests see and tells them what became of their comments. */
+  async share(id: string, { send, hold }: Picked = { send: [], hold: [] }) {
     const { copy, version } = copyOf(this.storage, id)
     this.settings()
     const before = this.storage.shared()
     this.uploading.add(id)
     try {
       this.storage.setShared([...before, id])
-      const state = await this.publish(id, copy, version)
-      return this.shown(state)
+      const state = await this.publish(id, copy, version, send)
+      this.storage.clear(send, true)
+      this.storage.clear(hold, false)
+      return await this.shown(state)
     } catch (error) {
       // Or a design that was never shared could not be deleted.
       if (!before.includes(id)) this.storage.setShared(this.storage.shared().filter((s) => s !== id))
@@ -126,7 +205,7 @@ export class Sharing {
     }
   }
 
-  async publish(id: string, copy: SharedCopy, version: number): Promise<CloudState> {
+  async publish(id: string, copy: SharedCopy, version: number, send: string[] = []): Promise<CloudState> {
     const build = this.build()
     if (!build || build !== this.running) throw new Conflict('Unflat was built again after it started. Restart it, then share.')
     const files = new Map<string, Buffer<ArrayBuffer>>()
@@ -147,19 +226,22 @@ export class Sharing {
     if (Buffer.byteLength(text) > MAX_COPY) throw new Conflict('This design is too large to share.')
 
     // Before the upload, which can take minutes.
-    if ((await this.cloud('GET', 'state')).build !== build)
-      throw new Conflict('The guest page on Cloudflare is from another build of Unflat. Run pnpm cloud, then share.')
+    const now = await this.cloud('GET', 'state')
+    if (now.build !== build) throw new Conflict('The guest page on Cloudflare is from another build of Unflat. Run pnpm cloud, then share.')
     const missing = await this.cloud<string[]>('POST', 'missing', JSON.stringify([...files.keys()]))
     const upload = async () => {
       for (let name = missing.pop(); name; name = missing.pop()) await this.cloud('PUT', `files/${name}`, files.get(name))
     }
     await Promise.all(Array.from({ length: UPLOADS_AT_ONCE }, upload))
-    const about = { name: copy.design.name, version, build, files: [...files.keys()] }
+    const cleared = new Map([...send.map((key) => [key, true] as const), ...this.storage.cleared()])
+    const answers = this.answers(now.messages, id, cleared).map(({ id, answer }) => ({ id, answer }))
+    const about: About = { name: copy.design.name, version, build, files: [...files.keys()], answers }
     return this.cloud('PUT', `shares/${id}`, `${JSON.stringify(about)}\n${text}`)
   }
 
-  /** Deletes the copy. A guest keeps what is already open in their browser. */
+  /** Deletes the copy and its comments on Cloudflare. A guest keeps what is already open in their browser. */
   async stop(id: string) {
+    await this.collectLast(await this.cloud('DELETE', `shares/${id}/access`))
     return this.shown(await this.cloud('DELETE', `shares/${id}`))
   }
 
@@ -169,6 +251,8 @@ export class Sharing {
 
   /** Changes a guest: `link` gives them a new link, and `designs/<ID>` says whether they may see a design. */
   async changeGuest(method: string, path: string) {
+    // What they wrote goes with them. A new link keeps them from writing more.
+    if (method === 'DELETE' && !path.includes('/')) await this.collectLast(await this.cloud('POST', `guests/${path}/link`))
     return this.shown(await this.cloud(method, `guests/${path}`))
   }
 }

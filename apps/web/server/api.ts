@@ -2,10 +2,10 @@ import { existsSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { type Comment, CommentChange, Design, NewComment, NewItem } from '../src/model/schema.ts'
+import { type Comment, CommentChange, Design, guestOf, NewComment, NewItem } from '../src/model/schema.ts'
 import { sendFile } from './files.ts'
 import { addNewItem } from './new-item.ts'
-import { CloudError, copyOf, type Sharing } from './sharing.ts'
+import { CloudError, copyOf, Picked, type Sharing } from './sharing.ts'
 import { Conflict, NotFound, type Storage } from './storage.ts'
 
 const MAX_BODY = 5_000_000
@@ -31,6 +31,7 @@ function send(res: ServerResponse, status: number, value: unknown) {
 function changed(comment: Comment, change: CommentChange): Comment {
   if ('state' in change) return { ...comment, state: change.state }
   if ('text' in change) {
+    if (guestOf(comment)) throw new Conflict('A guest wrote this, so only they can say it another way')
     if (comment.replies.length > 0) throw new Conflict('This comment has a reply now, so add your own instead')
     return { ...comment, text: change.text }
   }
@@ -47,6 +48,13 @@ async function route(storage: Storage, sharing: Sharing | undefined, method: str
   if (method === 'POST' && comment) {
     const change = CommentChange.parse(await body(req))
     return storage.comments(storage.changeComment(comment, (c) => changed(c, change)).design)
+  }
+
+  if (method === 'GET' && path === '/api/messages') return storage.messages()
+  const message = path.match(/^\/api\/messages\/([a-z0-9-]+)$/)?.[1]
+  if (method === 'POST' && message) {
+    storage.decide(message, z.object({ approve: z.boolean() }).parse(await body(req)).approve)
+    return storage.messages()
   }
 
   const [, id, action] = path.match(/^\/api\/designs\/([a-z0-9-]+)(\/restore|\/open|\/comments|\/copy)?$/) ?? []
@@ -83,7 +91,7 @@ async function route(storage: Storage, sharing: Sharing | undefined, method: str
   if (sharing) {
     if (method === 'GET' && path === '/api/sharing') return sharing.view()
     const design = path.match(/^\/api\/sharing\/designs\/([a-z0-9-]+)$/)?.[1]
-    if (method === 'POST' && design) return sharing.share(design)
+    if (method === 'POST' && design) return sharing.share(design, Picked.parse(await body(req)))
     if (method === 'DELETE' && design) return sharing.stop(design)
     if (method === 'POST' && path === '/api/sharing/guests')
       return sharing.addGuest(z.object({ name: z.string().trim().min(1).max(60) }).parse(await body(req)).name)
@@ -93,11 +101,11 @@ async function route(storage: Storage, sharing: Sharing | undefined, method: str
   throw new NotFound(`Nothing at ${path}`)
 }
 
-/** Answers `/api`, `/models` and `/comments` requests. Returns false for anything else. */
+/** Answers requests for data, models and pictures of comments. Returns false for anything else. */
 export function handle(storage: Storage, req: IncomingMessage, res: ServerResponse, sharing?: Sharing): boolean {
   const path = (req.url ?? '/').split('?')[0]!
   const model = path.match(/^\/models\/([a-z0-9-]+\.(?:glb|webp))$/)?.[1]
-  const picture = path.match(/^\/comments\/([a-z0-9-]+\.webp)$/)?.[1]
+  const [, folder, picture] = path.match(/^\/(comments|unread)\/([a-z0-9-]+\.(?:webp|jpg))$/) ?? []
   if (!model && !picture && !path.startsWith('/api/')) return false
 
   // The floor plan is private. Another website could reach this server by pointing its own name at this
@@ -108,7 +116,7 @@ export function handle(storage: Storage, req: IncomingMessage, res: ServerRespon
     return true
   }
   if (model || picture) {
-    const file = model ? join(storage.models, model) : join(storage.pictures, picture!)
+    const file = model ? join(storage.models, model) : join(folder === 'unread' ? storage.unread : storage.pictures, picture!)
     if (existsSync(file)) sendFile(req, res, file)
     else send(res, 404, { error: `Nothing at ${path}` })
     return true

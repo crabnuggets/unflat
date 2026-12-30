@@ -36,6 +36,11 @@ function filled() {
     from: [3000, 3000, 1600],
     picture: `data:image/webp;base64,${Buffer.from('view').toString('base64')}`,
   })
+  const { on, room, point, from } = comment
+  const pin = { on, room, point, from }
+  const message = { id: 'from-mum', design: sampleDesign.id, guest: 'Mum', at: '2026-01-01', text: 'Cooler', comment: null, pin }
+  storage.addMessage(message, Buffer.from("a guest's view"))
+  storage.decide(message.id, true)
   mkdirSync(join(dir, 'mood-boards', sampleDesign.id), { recursive: true })
   writeFileSync(join(dir, 'mood-boards', sampleDesign.id, 'a.jpg'), 'picture')
   return { storage, dir, added, comment }
@@ -57,8 +62,9 @@ it('restores a flat, its designs, comments, added furniture and mood boards on a
     readFileSync(join(from.storage.models, `${from.added.id}.glb`)),
   )
   expect(readFileSync(join(dir, 'mood-boards', sampleDesign.id, 'a.jpg'), 'utf8')).toBe('picture')
-  expect(storage.comments(sampleDesign.id)).toEqual([from.comment])
+  expect(storage.comments(sampleDesign.id)).toMatchObject([from.comment, { author: 'guest:Mum', text: 'Cooler' }])
   expect(readFileSync(join(storage.pictures, `${from.comment.id}.webp`), 'utf8')).toBe('view')
+  expect(readFileSync(join(storage.pictures, 'from-mum.jpg'), 'utf8')).toBe("a guest's view")
 })
 
 it('deletes nothing that is only in the backup', () => {

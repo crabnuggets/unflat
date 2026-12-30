@@ -17,9 +17,12 @@ import { NameField } from './name-field.tsx'
 
 const SAVING = { saved: 'Saved', waiting: 'Saving', saving: 'Saving', failed: 'Not saved', conflict: 'Not saved' }
 
+const Unread = ({ count }: { count: number }) => count > 0 && <span className="wrong">{count} from guests to read</span>
+
 export function DesignBar() {
   const design = useStore((s) => s.design)!
   const designs = useStore((s) => s.designs)
+  const messages = useStore((s) => s.messages)
   const saving = useStore((s) => s.saving)
   const canUndo = useStore((s) => s.past.length > 0)
   const canRedo = useStore((s) => s.future.length > 0)
@@ -42,6 +45,8 @@ export function DesignBar() {
     <div className="design-bar" ref={root}>
       <button type="button" className="design-name" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>{design.name}</span>
+        {/* The ones on this design are in the list below. */}
+        {messages.some((m) => m.design !== design.id) && <span className="unread-dot" role="img" aria-label="New from guests" />}
         <ChevronDown size={18} aria-hidden="true" />
       </button>
       <div className="design-tools">
@@ -88,6 +93,7 @@ export function DesignBar() {
                 >
                   <span className="spot-name">{d.name}</span>
                   {d.summary && <span className="quiet">{d.summary}</span>}
+                  <Unread count={messages.filter((m) => m.design === d.id).length} />
                 </button>
                 {d.id !== design.id && (
                   <button

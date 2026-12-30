@@ -1,6 +1,6 @@
 import { useFirstPersonHud } from '@pascal-app/viewer'
 import { itemOf } from '../model/layout.ts'
-import { useStore } from '../state/store.ts'
+import { mayComment, useStore } from '../state/store.ts'
 import { size } from './thumb.tsx'
 
 export function WalkHud() {
@@ -12,6 +12,7 @@ export function WalkHud() {
   const interact = useFirstPersonHud((s) => s.interact)
   const comparing = useStore((s) => s.comparison !== null)
   const guest = useStore((s) => s.guest)
+  const canComment = useStore(mayComment)
   if (view !== 'walk' || comparing) return null
   const item = pointingAt && spot ? itemOf(spot, items) : undefined
 
@@ -19,7 +20,7 @@ export function WalkHud() {
     return (
       <p className="walk-start">
         Click the view to look around. Walk with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, open doors with <kbd>E</kbd>,{' '}
-        {!guest && (
+        {canComment && (
           <>
             comment on what you look at with <kbd>C</kbd>,{' '}
           </>

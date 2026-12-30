@@ -1,5 +1,5 @@
 import { Box, Footprints, Maximize, MessageSquarePlus, Square } from 'lucide-react'
-import { frame, placeComment, selectedRoom, setView, useStore, type View, walkIn } from '../state/store.ts'
+import { frame, mayComment, placeComment, selectedRoom, setView, useStore, type View, walkIn } from '../state/store.ts'
 
 const VIEWS: { id: View; name: string; icon: typeof Box }[] = [
   { id: 'overview', name: 'Overview', icon: Box },
@@ -15,6 +15,7 @@ export function ViewBar() {
   const comparing = useStore((s) => s.comparison !== null)
   const commenting = useStore((s) => s.commenting)
   const guest = useStore((s) => s.guest)
+  const canComment = useStore(mayComment)
   if (comparing) return null
   // Walking takes a mouse to look around and keys to move.
   const canWalk = matchMedia('(any-pointer: fine)').matches
@@ -55,11 +56,11 @@ export function ViewBar() {
           <output>{clock(minutes)}</output>
         </label>
       )}
-      {!guest && (
+      {canComment && (
         <button
           type="button"
           className="add-comment"
-          title="Add a comment (C)"
+          title={guest ? 'Add a comment' : 'Add a comment (C)'}
           aria-pressed={typeof commenting === 'string'}
           onClick={placeComment}
         >

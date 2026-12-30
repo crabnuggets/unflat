@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  collect,
   duplicateSpot,
   moveSpot,
   placeComment,
@@ -14,7 +15,7 @@ import {
 } from '../state/store.ts'
 import { Catalogue } from './catalogue.tsx'
 import { CommentList } from './comment-list.tsx'
-import { CommentPanel, NewCommentPanel } from './comment-panel.tsx'
+import { CommentPanel, MessagePanel, NewCommentPanel } from './comment-panel.tsx'
 import { Compare } from './compare.tsx'
 import { DesignBar } from './design-bar.tsx'
 import { KeyPlan } from './key-plan.tsx'
@@ -86,6 +87,8 @@ function Workspace() {
             <SpotPanel key={selection.id} id={selection.id} />
           ) : selection?.kind === 'comment' ? (
             <CommentPanel key={selection.id} id={selection.id} />
+          ) : selection?.kind === 'message' ? (
+            <MessagePanel key={selection.id} id={selection.id} />
           ) : selection ? (
             <RoomPanel key={selection.id} id={selection.id} />
           ) : null}
@@ -113,9 +116,12 @@ function useRefresh() {
       busy = false
     }
     const timer = setInterval(tick, 1000)
+    void collect()
+    const collecting = setInterval(collect, 60_000)
     document.addEventListener('visibilitychange', tick)
     return () => {
       clearInterval(timer)
+      clearInterval(collecting)
       document.removeEventListener('visibilitychange', tick)
     }
   }, [])

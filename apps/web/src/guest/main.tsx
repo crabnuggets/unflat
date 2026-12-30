@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client'
 import type { Me } from '../../cloud/worker.ts'
 import { SharedCopy } from '../model/snapshot.ts'
 import { api, guestApi } from '../state/api.ts'
-import { showCopy, useStore } from '../state/store.ts'
+import { refreshComments, showCopy, useStore } from '../state/store.ts'
 import { GuestPage } from './page.tsx'
 
 // On the owner's computer this page is at `/guest/`, as a preview. On Cloudflare it is the first page.
@@ -24,6 +24,7 @@ async function meet(): Promise<Me | null> {
   }
   const me = await guestApi.me()
   if (!id && me.designs.length === 1) id = me.designs[0]!.id
+  useStore.setState({ host: me.owner })
   return me
 }
 
@@ -36,7 +37,8 @@ async function load() {
     if (!copy.success) throw new Error('This design is being updated. Try again later.')
     shown = answer.version
     document.title = copy.data.design.name
-    showCopy(copy.data)
+    // Comments go by the ID that Cloudflare knows the design by. The copy does not say what it is on the owner's computer.
+    showCopy({ ...copy.data, design: { ...copy.data.design, id } })
   } catch (error) {
     // What is on screen stays there.
     if (!shown) fail(error)
@@ -54,7 +56,9 @@ const [me] = await Promise.all([
   loadPlugin(renderPlugin),
 ])
 if (id && useStore.getState().status !== 'failed') {
+  const look = () => Promise.all([load(), refreshComments()])
   await load()
-  document.addEventListener('visibilitychange', () => !document.hidden && void load())
+  void refreshComments()
+  document.addEventListener('visibilitychange', () => !document.hidden && void look())
 }
 createRoot(document.getElementById('root')!).render(<GuestPage me={me} id={id} />)

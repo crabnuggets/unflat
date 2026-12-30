@@ -12,7 +12,8 @@
 | Fitting | A power socket or a light switch, where the flat really has one. |
 | Cove | A quarter circle that hollows out the line where a room's walls meet its ceiling. |
 | Comment | A change that the user asks for, pinned to a place in a design. Claude marks it done, and the user resolves it. |
-| Guest | Someone the owner shows a design to. They can look at it but not change it. |
+| Guest | Someone the owner shows a design to. They can look at it and comment, but not change it. |
+| Message | What a guest wrote, until the owner approves it. Then it is a comment, or a reply on one. |
 | Shared copy | What a guest gets of a design: what is drawn, and the names of things. |
 | Bend | How far the middle of a wall is moved sideways to make it an arc. |
 
@@ -30,8 +31,10 @@
 | Adding fittings to a flat | In the flat's JSON, with `pnpm load` | A flat already comes in this way. It is done once, after measuring, so it did not need a screen or an MCP tool | They need changing often |
 | Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages cover what Unflat needs, and no plugin was needed | Unflat needs a change inside Pascal that Pascal will not accept |
 | Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | |
-| Server for guests | One Cloudflare Worker, `cloud/worker.ts`, with its own small API | It only hands out copies, so the app's server and `Storage` do not have to run in both places | The owner wants to change designs from a second device |
+| Server for guests | One Cloudflare Worker, `cloud/worker.ts`, with its own small API | It only hands out copies and keeps what guests write, so the app's server and `Storage` do not have to run in both places | The owner wants to change designs from a second device |
 | Guests' access | A personal link for each guest, and a list of who may see what | No accounts, passwords or emails for family to deal with. Cloudflare Access with an emailed PIN needs a payment card, and can still be put in front | Links get passed around |
+| Comments from guests | They wait for the owner to approve them before they are comments | Claude does what a comment asks, so a guest's words must not reach it unread | Reading each one gets tedious |
+| Answers to guests | They go out with Update, after the owner has seen each reply in full | Claude writes replies too, and could mention a price or something about the home | |
 | Claude's access to designs | An MCP server that Claude Code starts, `server/mcp.ts`. It opens the same database as the app | It works when the app is closed, and the private server gets no new way in | Something other than Claude Code on this computer needs it |
 | Colours outside the list of finishes | A finish is an ID, or an ID and a colour, such as `oak-light#7a4e33` | Every mood board has its own colours. In the text of a finish they need no storage, and copying and undo already work. A longer list would crowd every row of swatches | The user wants to name and reuse their own colours |
 | Comments | Stored beside the design, not in it | Undo would take them back, and writing one while Claude edits would be a save conflict | |
@@ -67,6 +70,7 @@
 - Deleting a design only hides it. It is refused while guests can see the design. `Storage` keeps its own list of those, because it also has to work without a connection.
 - A pin on a piece is kept from the piece's own position, and one on a wall by the wall and its side. The side cannot be worked out later, because a wall can bend past where the pin was.
 - A comment has no version. `changeComment` reads and writes it in one step, because the user and Claude can reply at the same moment.
+- A process that started before guests could comment cannot read a comment with a guest's reply on it. The app and Claude Code both have to be restarted after an update.
 - A `pnpm export` from before there were comments or fittings leaves them out without saying so. So does an older `pnpm load` with fittings.
 - The pictures a design was made from are in `mood-boards/<design ID>/` in the data folder. Nothing else links them to it. `list_designs` gives Claude the folder, because looking for it means looking through the user's private files.
 - `&picture=<room ID>` in a link frames that room and does not mark the design as the open one. Claude uses it to look at its work, and marking it would change which design Claude works on next.
@@ -94,6 +98,21 @@
 - Only the main checkout, with `UNFLAT_DATA` unset, can reach the real cloud. Everything else may only use this computer, whatever its `cloud.json` says, because a copied data folder brings that file along. Two cases get past this: a second full clone with the data folder copied into it counts as the owner's computer, and `wrangler deploy` typed by hand does not ask.
 - The guest page and the copies have to be from the same version of Unflat. `pnpm build` writes a fingerprint of what goes to Cloudflare, `pnpm cloud` sends that same build, and sharing is refused if the two differ. After a deploy, the Share panel asks for an update of the older copies.
 - `cloud/bundle.ts` refuses files it does not expect. Pascal's bundled 3D models are [not covered by its MIT licence](https://github.com/pascalorg/editor/blob/main/ASSETS.md), so they must never be on the page.
+
+**Comments from guests**
+
+- Each piece of data has one writer. The cloud has what guests wrote, which nobody edits there. The owner's computer has the approvals, the replies and the states, and sends each guest a copy of those with an Update. So nothing has to be merged.
+- The computer collects messages every time it looks at Cloudflare, which the app does once a minute. It goes by their IDs, so it does not matter how often it sees one.
+- Messages wait in their own table and their pictures in `unread/`, and the MCP server reads neither. An approved one leaves both. A rejected one keeps its row, or it would be collected again.
+- A guest's words cannot be edited, because the guest and Claude both take them for what the guest said.
+- A guest sees their own comments and the replies on them, never another guest's.
+- Stopping, or removing a guest, first shuts out whoever could still write, then collects, then deletes. If something could not be collected, nothing is deleted.
+- A reply the owner has seen in the Share panel is remembered by a hash of all that is in it, as sent or held back. Update only sends what was on the list, so a reply that Claude writes meanwhile waits for the next one.
+- The Worker sets the time and the ID of a message, and only checks its size and that the picture is a JPEG. The computer checks the rest when it collects.
+- Guests' pictures are JPEG and the owner's are WebP, because Safari cannot make a WebP. `pictureOf` gives the name of the file.
+- A guest can write 50 messages a day, so that a link in the wrong hands cannot fill the free storage.
+
+Approving holds for the MCP tools, and against instructions hidden in a guest's text. It is not a lock: the local API has no sign-in, so any program on this computer could approve or send, and so could Claude Code through a shell.
 
 **Models**
 
