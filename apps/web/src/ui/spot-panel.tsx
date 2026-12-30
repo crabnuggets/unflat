@@ -1,6 +1,6 @@
 import { Copy, ExternalLink, Eye, EyeOff, Plus, RotateCcw, RotateCw, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
-import { choicesFor } from '../model/finishes.ts'
+import { choicesFor, partName } from '../model/finishes.ts'
 import { itemOf, normal, problems, roomOf } from '../model/layout.ts'
 import type { Spot } from '../model/schema.ts'
 import {
@@ -20,8 +20,6 @@ import { NameField } from './name-field.tsx'
 import { NumberField } from './number-field.tsx'
 import { Swatches } from './swatches.tsx'
 import { size, Thumb } from './thumb.tsx'
-
-const partName = (part: string) => part.charAt(0).toUpperCase() + part.slice(1).replaceAll('_', ' ')
 
 export function SpotPanel({ id }: { id: string }) {
   const spot = useStore((s) => s.design?.spots.find((x) => x.id === id))

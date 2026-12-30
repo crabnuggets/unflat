@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Redo2, SquareSplitHorizontal, Trash2, Undo2 } from 'lucide-react'
+import { ChevronDown, Copy, Eye, Redo2, SquareSplitHorizontal, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { deleteDesign, duplicateDesign, flush, openDesign, redo, reload, renameDesign, undo, useStore } from '../state/store.ts'
 import { startComparing } from './compare.tsx'
@@ -120,6 +120,18 @@ export function DesignBar() {
           >
             <Copy size={16} aria-hidden="true" /> Make a copy to change
           </button>
+          <a
+            className="button wide"
+            href={`/guest/?design=${design.id}`}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => {
+              setOpen(false)
+              void flush()
+            }}
+          >
+            <Eye size={16} aria-hidden="true" /> Preview as guest
+          </a>
         </div>
       )}
     </div>

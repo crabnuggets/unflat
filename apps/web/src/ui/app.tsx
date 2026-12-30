@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react'
-import { layer } from '../scene/annotations.tsx'
-import { Stage } from '../scene/stage.tsx'
 import {
   duplicateSpot,
   moveSpot,
@@ -24,6 +22,7 @@ import { Notice } from './notice.tsx'
 import { RoomPanel } from './room-panel.tsx'
 import { SpotList } from './spot-list.tsx'
 import { SpotPanel } from './spot-panel.tsx'
+import { Scene } from './scene.tsx'
 import { ViewBar } from './view-bar.tsx'
 import { WalkHud } from './walk-hud.tsx'
 
@@ -44,14 +43,12 @@ export function App() {
 }
 
 function Workspace() {
-  const [ready, setReady] = useState(false)
   const selection = useStore((s) => s.selection)
   const adding = useStore((s) => s.adding)
   const commenting = useStore((s) => s.commenting)
   const draft = typeof commenting === 'string' ? null : commenting
   const comparing = useStore((s) => s.comparison !== null)
   const looking = useStore((s) => s.looking)
-  const view = useStore((s) => s.view)
   const dragging = useStore((s) => s.dragged !== null)
   // The panel takes its width from the view, which would slide away under a piece being dragged. So it waits for the drop.
   const wanted = (selection !== null || adding !== null || draft !== null) && !comparing
@@ -68,21 +65,12 @@ function Workspace() {
         <CommentList />
         <SpotList />
       </aside>
-      <main className="stage" data-view={view}>
-        <Stage onReady={() => setReady(true)} />
-        <svg
-          className="annotations"
-          aria-hidden="true"
-          ref={(el) => {
-            layer.current = el
-          }}
-        />
-        {!ready && <p className="loading">Setting up the flat</p>}
+      <Scene>
         <Compare />
         <WalkHud />
         <ViewBar />
         <Notice />
-      </main>
+      </Scene>
       {open && (
         <aside className="inspector" aria-label={adding ? 'Furniture' : draft ? 'New comment' : 'Selection'}>
           {adding ? (

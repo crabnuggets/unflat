@@ -11,15 +11,16 @@ export function SpotList() {
   const design = useStore((s) => s.design)!
   const items = useStore((s) => s.items)
   const selection = useStore((s) => s.selection)
+  const guest = useStore((s) => s.guest)
   const current = selectedRoom()
   const room = flat.rooms.find((r) => r.id === current)
 
   const listed = useMemo(
     () =>
       design.spots
-        .map((spot) => ({ spot, room: roomOf(flat, spot)?.id, wrong: problems(spot, flat, design, items)[0] }))
+        .map((spot) => ({ spot, room: roomOf(flat, spot)?.id, wrong: guest ? undefined : problems(spot, flat, design, items)[0] }))
         .filter((s) => !current || s.room === current),
-    [design, flat, items, current],
+    [design, flat, items, current, guest],
   )
   const shown = current ? listed : listed.filter((s) => s.wrong)
   const total = flat.rooms.filter((r) => r.kind !== 'ledge').reduce((sum, r) => sum + area(r.polygon), 0) / 1e6
@@ -55,7 +56,7 @@ export function SpotList() {
           </li>
         ))}
       </ul>
-      {room && (
+      {room && !guest && (
         <button type="button" className="button wide" onClick={() => useStore.setState({ adding: { room: room.id } })}>
           <Plus size={16} aria-hidden="true" /> Add furniture
         </button>

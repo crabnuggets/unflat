@@ -473,7 +473,8 @@ function Picking() {
     const onDown = (e: NodeEvent) => {
       dragged = false
       const id = spotOfNode(e.node.id)
-      const { selection, design, flat: imported, items } = useStore.getState()
+      const { selection, design, flat: imported, items, guest } = useStore.getState()
+      if (guest) return
       const spot = design?.spots.find((s) => s.id === id)
       if (!id || !spot || !design || !imported) return
       const flat = shaped(imported, design)

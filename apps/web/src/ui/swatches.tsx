@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { type Finish, finishOf } from '../model/finishes.ts'
 
-const chip = (f: Finish): CSSProperties => ({
+export const chip = (f: Finish): CSSProperties => ({
   backgroundColor: f.color,
   backgroundImage: f.texture ? `url(/textures/${f.texture}/color.webp)` : undefined,
 })

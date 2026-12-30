@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { type Comment, CommentChange, Design, NewComment, NewItem } from '../src/model/schema.ts'
+import { snapshot } from '../src/model/snapshot.ts'
 import { sendFile } from './files.ts'
 import { addNewItem } from './new-item.ts'
 import { Conflict, NotFound, type Storage } from './storage.ts'
@@ -48,12 +49,18 @@ async function route(storage: Storage, method: string, path: string, req: Incomi
     return storage.comments(storage.changeComment(comment, (c) => changed(c, change)).design)
   }
 
-  const [, id, action] = path.match(/^\/api\/designs\/([a-z0-9-]+)(\/restore|\/open|\/comments)?$/) ?? []
+  const [, id, action] = path.match(/^\/api\/designs\/([a-z0-9-]+)(\/restore|\/open|\/comments|\/copy)?$/) ?? []
   if (id && action === '/comments') {
     if (method === 'GET') return storage.comments(id)
     if (method === 'POST') {
       storage.addComment(id, NewComment.parse(await body(req)))
       return storage.comments(id)
+    }
+  } else if (id && action === '/copy') {
+    if (method === 'GET') {
+      const { design, version } = storage.design(id)
+      const flat = storage.flats().find((f) => f.id === design.flat)!
+      return { copy: snapshot(flat, design, new Map(storage.items().map((i) => [i.id, i]))), version }
     }
   } else if (id && action) {
     if (method === 'POST' && action === '/restore') return storage.restoreDesign(id)

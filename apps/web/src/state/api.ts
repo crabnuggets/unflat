@@ -1,4 +1,5 @@
 import type { Comment, CommentChange, Design, DesignSummary, Flat, Item, NewComment, NewItem } from '../model/schema.ts'
+import type { SharedCopy } from '../model/snapshot.ts'
 
 export class SaveConflict extends Error {}
 
@@ -24,6 +25,8 @@ export interface Home {
 export const api = {
   home: () => call<Home>('GET', '/api/home'),
   design: (id: string) => call<{ design: Design; version: number }>('GET', `/api/designs/${id}`),
+  /** What a guest would get of it. */
+  copy: (id: string) => call<{ copy: SharedCopy; version: number }>('GET', `/api/designs/${id}/copy`),
   /** Says that this design is on screen, and lists what is saved. */
   open: (id: string) => call<DesignSummary[]>('POST', `/api/designs/${id}/open`),
   save: (design: Design, base: number, leaving = false) =>

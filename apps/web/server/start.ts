@@ -20,8 +20,9 @@ createServer((req, res) => {
   if (handle(storage, req, res)) return
   const path = (req.url ?? '/').split('?')[0]!
   const wanted = normalize(join(dist, path))
+  const page = path.startsWith('/guest/') ? 'guest/index.html' : 'index.html'
   const inside = wanted.startsWith(dist + sep) && existsSync(wanted) && statSync(wanted).isFile()
   const named = path.startsWith('/assets/')
   if (named && !inside) return void res.writeHead(404).end()
-  sendFile(req, res, inside ? wanted : join(dist, 'index.html'), named ? 'public, max-age=31536000, immutable' : 'no-cache')
+  sendFile(req, res, inside ? wanted : join(dist, page), named ? 'public, max-age=31536000, immutable' : 'no-cache')
 }).listen(port, '127.0.0.1', () => console.log(`Unflat is running at http://localhost:${port}`))

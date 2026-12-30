@@ -1,9 +1,8 @@
-import { X } from 'lucide-react'
 import { CEILINGS, DOORS, FLOORS, WALLS } from '../model/finishes.ts'
-import { area, bounds } from '../model/geometry.ts'
-import { edit, finishRoom, select, useStore } from '../state/store.ts'
+import { edit, finishRoom, useStore } from '../state/store.ts'
 import { useFlat } from '../state/use-shown.ts'
 import { Curves } from './curves.tsx'
+import { RoomHead } from './room-head.tsx'
 import { Swatches } from './swatches.tsx'
 
 export function RoomPanel({ id }: { id: string }) {
@@ -12,24 +11,11 @@ export function RoomPanel({ id }: { id: string }) {
   const room = flat.rooms.find((r) => r.id === id)
   const finish = design.rooms[id]
   if (!room || !finish) return null
-  const box = bounds(room.polygon)
-  const [across, down] = [box.right - box.left, box.bottom - box.top]
-  const square = Math.abs(area(room.polygon) - across * down) < 1000
   const same = flat.rooms.filter((r) => r.kind === room.kind && r.id !== id && r.kind !== 'ledge')
 
   return (
     <>
-      <header className="panel-head">
-        <div>
-          <h2>{room.name}</h2>
-          <p className="quiet">
-            {(area(room.polygon) / 1e6).toFixed(1)} m², {Math.round(across)} × {Math.round(down)} mm{square ? '' : ' at its widest'}
-          </p>
-        </div>
-        <button type="button" className="icon-button" aria-label="Close" onClick={() => select(null)}>
-          <X size={18} />
-        </button>
-      </header>
+      <RoomHead room={room} />
       <section>
         <h3>Finishes</h3>
         <Swatches label="Floor" value={finish.floor} choices={FLOORS} onChange={(floor) => finishRoom(id, { floor })} />

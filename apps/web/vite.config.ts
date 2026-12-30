@@ -16,5 +16,5 @@ const api: Plugin = {
 export default defineConfig({
   plugins: [react(), api],
   server: { port: 5180 },
-  build: { target: 'esnext', chunkSizeWarningLimit: 6000 },
+  build: { target: 'esnext', chunkSizeWarningLimit: 6000, rolldownOptions: { input: ['index.html', 'guest/index.html'] } },
 })

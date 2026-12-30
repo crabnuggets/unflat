@@ -24,7 +24,7 @@ With no data it opens a made-up one-bedroom flat. The flat is empty until you [b
 - Click a room on the small plan to go there, or click a piece of furniture to select it. Drag a piece to move it. It snaps to walls and warns you when it does not fit.
 - Each place for a piece is a spot, such as "Sofa". A spot holds several options, and switching between them never moves the spot. Point at an option to see it in place before you choose it.
 - Click a room and go to **Curves** to change its shape. You can add a cove, which is a curve between the walls and the ceiling, bend a wall, or round an outside corner. Curves belong to the design, so your other designs keep straight walls. Coves only show in **Walk**.
-- Open the menu on the design's name to compare two designs side by side.
+- Open the menu on the design's name to compare two designs side by side, or to see one as a guest would: without prices, shop links, hidden pieces or the options you did not choose.
 - If you only know the size of a piece, add it by its width, depth and height. It shows as a plain box until it is modelled.
 - Your changes save as you make them. Copy a design to try something without losing the original.
 
@@ -104,7 +104,7 @@ To add a real piece from its listing, ask Claude Code to use the [model-furnitur
 
 ## Not built yet
 
-- Sharing a design with other people
+- Sharing a design with other people. You can only [preview what they would see](#use-it).
 
 ## Docs
 

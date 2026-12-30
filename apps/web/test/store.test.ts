@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Comment, Design } from '../src/model/schema.ts'
+import { snapshot } from '../src/model/snapshot.ts'
 import type { Draft } from '../src/state/store.ts'
 import { items, sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
 
@@ -194,4 +195,15 @@ describe('comments', () => {
     await store.openDesign('two')
     expect(get()).toMatchObject({ comments: [], selection: null })
   })
+})
+
+it('lets a guest look but not change anything', () => {
+  store.showCopy(snapshot(sampleFlat, { ...sampleDesign, name: 'One' }, items))
+  store.select({ kind: 'spot', id: 'sofa' })
+  store.moveSpot('sofa', { position: [0, 0], rotation: 0 })
+  store.removeSpot('sofa')
+  store.placeComment()
+  expect(get().design!.spots.find((s) => s.id === 'sofa')).toMatchObject({ position: [500, 1900] })
+  expect(get()).toMatchObject({ saving: 'saved', past: [], commenting: null })
+  store.useStore.setState({ guest: false })
 })
