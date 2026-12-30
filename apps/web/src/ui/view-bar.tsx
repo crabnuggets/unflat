@@ -14,7 +14,10 @@ export function ViewBar() {
   const minutes = useStore((s) => s.minutes)
   const comparing = useStore((s) => s.comparison !== null)
   const commenting = useStore((s) => s.commenting)
+  const guest = useStore((s) => s.guest)
   if (comparing) return null
+  // Walking takes a mouse to look around and keys to move.
+  const canWalk = matchMedia('(any-pointer: fine)').matches
 
   const show = (next: View) => (next === 'walk' ? walkIn(selectedRoom()) : setView(next))
 
@@ -26,7 +29,7 @@ export function ViewBar() {
         </p>
       )}
       <div className="views" role="group" aria-label="View">
-        {VIEWS.map(({ id, name, icon: Icon }) => (
+        {VIEWS.filter(({ id }) => id !== 'walk' || canWalk).map(({ id, name, icon: Icon }) => (
           <button type="button" key={id} aria-pressed={view === id} onClick={() => show(id)}>
             <Icon size={17} aria-hidden="true" /> {name}
           </button>
@@ -52,15 +55,17 @@ export function ViewBar() {
           <output>{clock(minutes)}</output>
         </label>
       )}
-      <button
-        type="button"
-        className="add-comment"
-        title="Add a comment (C)"
-        aria-pressed={typeof commenting === 'string'}
-        onClick={placeComment}
-      >
-        <MessageSquarePlus size={17} aria-hidden="true" /> <span>Comment</span>
-      </button>
+      {!guest && (
+        <button
+          type="button"
+          className="add-comment"
+          title="Add a comment (C)"
+          aria-pressed={typeof commenting === 'string'}
+          onClick={placeComment}
+        >
+          <MessageSquarePlus size={17} aria-hidden="true" /> <span>Comment</span>
+        </button>
+      )}
     </div>
   )
 }

@@ -118,6 +118,9 @@ export function finishOf(id: string): Finish | undefined {
   return own && color ? { ...own, id, name: `${own.name} in ${color}`, color } : own
 }
 
+/** The name of a part of a piece, such as "Seat back". */
+export const partName = (part: string) => part.charAt(0).toUpperCase() + part.slice(1).replaceAll('_', ' ')
+
 /** Whether a finish, in its own colour or another, is one of `choices`. */
 export const among = (choices: Finish[], id: string) => finishOf(id) !== undefined && choices.some((f) => f.id === id.split('#')[0])
 

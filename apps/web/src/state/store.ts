@@ -17,6 +17,7 @@ import type {
   Spot,
 } from '../model/schema.ts'
 import { shaped } from '../model/shaped.ts'
+import type { SharedCopy } from '../model/snapshot.ts'
 import { standingPlace } from '../model/standing.ts'
 import { api, SaveConflict } from './api.ts'
 
@@ -36,6 +37,8 @@ export interface Comparison {
 interface State {
   status: 'loading' | 'ready' | 'failed'
   failure: string
+  /** Whether this is the page for guests, who can look but not change anything. */
+  guest: boolean
   /** As imported. `shaped` gives the one to draw and to measure in. */
   flat: Flat | null
   designs: DesignSummary[]
@@ -75,6 +78,7 @@ interface State {
 export const useStore = create<State>(() => ({
   status: 'loading',
   failure: '',
+  guest: false,
   flat: null,
   designs: [],
   items: new Map(),
@@ -123,6 +127,11 @@ export async function load() {
   } catch (error) {
     set({ status: 'failed', failure: (error as Error).message })
   }
+}
+
+/** Shows a guest the copy of a design, or a newer one in its place. */
+export function showCopy({ flat, design, items }: SharedCopy) {
+  set({ status: 'ready', guest: true, flat, design, items: new Map(items.map((i) => [i.id, i])), ...panelIn(design) })
 }
 
 // Saving
@@ -307,8 +316,8 @@ let lastMerge = { key: '', at: 0 }
 
 /** Changes the open design. Quick changes with the same `merge` key undo together. */
 export function edit(change: (design: Design) => Design, merge = '') {
-  const { design, past } = get()
-  if (!design) return
+  const { design, past, guest } = get()
+  if (!design || guest) return
   const next = change(design)
   if (next === design) return
   const joins = merge !== '' && merge === lastMerge.key && Date.now() - lastMerge.at < 1200
@@ -436,6 +445,7 @@ export function select(selection: Selection) {
 
 /** Waits for a click where the pin goes, or stops waiting. */
 export function placeComment() {
+  if (get().guest) return
   const waiting = typeof get().commenting === 'string'
   select(null)
   if (!waiting) set({ commenting: 'placing' })

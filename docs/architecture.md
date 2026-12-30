@@ -12,6 +12,8 @@
 | Fitting | A power socket or a light switch, where the flat really has one. |
 | Cove | A quarter circle that hollows out the line where a room's walls meet its ceiling. |
 | Comment | A change that the user asks for, pinned to a place in a design. Claude marks it done, and the user resolves it. |
+| Guest | Someone the owner shows a design to. They can look at it but not change it. |
+| Shared copy | What a guest gets of a design: what is drawn, and the names of things. |
 | Bend | How far the middle of a wall is moved sideways to make it an arc. |
 
 ## Decisions
@@ -72,15 +74,14 @@
 
 ## Sharing
 
-- Private designs stay on the local machine.
-- Sharing uploads the layout and only the models that design uses, skipping any already uploaded.
-- While a design is shared, the cloud copy is the main one and the local copy syncs from it.
-- The server checks viewer and editor roles. Hiding buttons in the app is not enough.
-- One person edits at a time. Saving over a newer version shows a warning.
-- A model that no shared design uses is deleted from the cloud after 7 days. The local original is kept.
-- Stopping sharing saves the latest version locally, then removes the cloud copy.
-- Claude and Blender run only on the owner's machine.
-- Pascal's bundled 3D models are [not covered by its MIT licence](https://github.com/pascalorg/editor/blob/main/ASSETS.md), so shared designs must not include them.
+Hosting is not built yet, so `Preview as guest` is the only way to see a shared copy.
+
+- A design is only changed on the owner's computer. A guest gets a copy of it, which is replaced whole, so there is nothing to merge and the cloud never has the only version.
+- `model/snapshot.ts` makes the copy. It lists every field of a flat, a design and an item and says whether it leaves the computer, so the typecheck fails when someone adds a field without deciding that.
+- Hidden pieces, options that were not chosen, prices, shop links, notes and the flat's own name stay behind. Names of rooms, pieces and the design go out, because a guest needs them. The preview is where the owner checks them.
+- The place is rounded to whole degrees, which is enough for the sun. It hides less than it sounds: the layout and the exact compass bearing can still tell which block it is.
+- The guest page only reads the copy, so the preview shows what a guest would see. It uses the app's own store and scene. `guest` in the store is what stops changes, and a new way to change a design has to go through `edit()` for that to hold.
+- It fetches nothing from other addresses. None of our models are compressed. Compressed ones would make Pascal fetch a decoder from another site, unless `configureViewer` says where ours is.
 
 ## Working with Pascal
 

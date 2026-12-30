@@ -45,6 +45,13 @@ it.each([
   expect((await call('GET', '/comments/one.webp', undefined, headers)).status).toBe(403)
 })
 
+it('gives the copy that a guest would get', async () => {
+  const { status, body } = await call('GET', `/api/designs/${sampleDesign.id}/copy`)
+  expect(status).toBe(200)
+  expect(body).toMatchObject({ version: 1, copy: { flat: { id: 'flat', name: 'Flat' }, design: { name: 'Light oak' } } })
+  expect((await call('POST', `/api/designs/${sampleDesign.id}/copy`)).status).toBe(404)
+})
+
 it('saves a design once per version', async () => {
   const path = `/api/designs/${sampleDesign.id}`
   expect(await call('PUT', path, { design: sampleDesign, base: 1 })).toMatchObject({ status: 200, body: { version: 2 } })
