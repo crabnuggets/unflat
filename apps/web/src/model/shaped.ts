@@ -259,13 +259,13 @@ function moved(o: Opening, flat: Flat, changed: Map<string, Wall>): Opening {
   return u === 0 ? o : { ...o, at: o.at - u }
 }
 
-/** Keeps fittings where they are on the plan, or straight across from there on a bent wall. One whose stretch of wall is gone is left out. */
+/** Keeps fittings where they are on the plan. One is left out if its wall is bent, or if its stretch of wall is gone. */
 function refitted(imported: Flat, flat: Flat): Fitting[] {
-  const carry = (f: Fitting) => {
+  return imported.fittings.flatMap((f) => {
     const now = wallOf(flat, f)!
-    return { ...f, at: toWall(now, carried(imported, onWall(wallOf(imported, f)!, f.at, 0), now))[0] }
-  }
-  return imported.fittings.map(carry).filter((f) => fittingRoom(flat, f))
+    const kept = { ...f, at: toWall(now, onWall(wallOf(imported, f)!, f.at, 0))[0] }
+    return !now.bend && fittingRoom(flat, kept) ? [kept] : []
+  })
 }
 
 /** Refuses a bend that pulls the wall's end out of the one it runs into. */

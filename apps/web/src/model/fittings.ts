@@ -41,5 +41,5 @@ export function misplaced(flat: Flat): string[] {
   })
 }
 
-/** The fittings on a stretch of wall that curves take away. They have to move, and only the user can say where to. */
+/** The fittings on a wall that is bent, or where a rounded corner takes its place. They have to move, and only the user can say where to. */
 export const displaced = (before: Flat, after: Flat) => before.fittings.filter((f) => !after.fittings.some((g) => g.id === f.id))

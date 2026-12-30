@@ -71,7 +71,7 @@ serveStdio(() => {
 - walls: "bend" is how far the middle of a wall is bent, and into which room. "most" is the furthest it can go. "staysStraight" is why it cannot be bent. "from" and "to" are its ends before any bending.
 - corners: the outside corners that can be rounded, with the smallest radius each can have ("least") and the room behind it.
 - openings: "from" and "to" are the ends of a door or window on the plan. "opensInto" is the room a door swings into.
-- fittings: the real power sockets and light switches. "position" is on the face of the wall, "height" is the middle of the plate above the floor, and "gangs" is how many are on it. "gone" means that a rounded corner or bent wall takes its place, so it has to move. The field is left out if none are recorded for this flat.
+- fittings: the real power sockets and light switches. "position" is on the face of the wall, "height" is the middle of the plate above the floor, and "gangs" is how many are on it. "gone" means that its wall is bent or a rounded corner takes its place, so it has to move. The field is left out if none are recorded for this flat.
 - finishes: the parts of the chosen item that can be painted, with the finish each one has.
 - clear: free distance on each side to the nearest wall or piece, as seen when facing the piece. 0 is touching. A side is left out when nothing is there. Go by "problems" instead for a piece that overlaps something.
 - planUpBearing: the compass bearing of the top of the plan.
@@ -159,7 +159,7 @@ Fields that are not set are left out.`,
 - A wall piece given a position hangs on the nearest wall and turns to face away from it.
 - Pieces standing on a spot move, turn and go with it.
 - A bend or a corner is refused if the wall cannot have it, with the reason.
-A piece that does not fit is still placed. The reply has each spot that changed or whose problems changed, what a cove newly covers, and the sockets and switches that a curve newly takes the place of.`,
+A piece that does not fit is still placed. The reply has each spot that changed or whose problems changed, what a cove newly covers, and the sockets and switches that now have to move because of a curve.`,
       inputSchema: z.object({ design: DesignId, changes: z.array(Change).min(1) }),
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },

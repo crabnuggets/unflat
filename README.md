@@ -76,7 +76,7 @@ Claude adds them to `fittings` in the flat's JSON, which [`schema.ts`](apps/web/
 
 Reload the page, then check them in **Plan**. A half disc on the wall is a socket and a dot on a stem is a switch, with one for each on the plate. In **Walk** you see the plates themselves.
 
-If you round a corner in a design where a socket or switch is, **Curves** says that it has to move.
+Sockets and switches only go on straight walls. If you bend a wall that has one, or round a corner where one is, that design does not show it and **Curves** says that it has to move.
 
 ## Back up your flat
 

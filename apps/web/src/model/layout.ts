@@ -275,7 +275,7 @@ function span(shape: Point[], axis: 0 | 1): [number, number] {
 }
 
 /** How far the flat back of a piece stays off the hollow side of a bent wall, where its ends touch first. */
-export function hollow(wall: Wall, side: number, width: number) {
+function hollow(wall: Wall, side: number, width: number) {
   if (!wall.bend || Math.sign(wall.bend) === side) return 0
   const face = circleOf(wall).radius - wall.thickness / 2
   return width < 2 * face ? face - Math.sqrt(face ** 2 - width ** 2 / 4) : face

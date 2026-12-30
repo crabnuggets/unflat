@@ -1,6 +1,6 @@
 import { plateOf, sideOf, wallOf } from '../model/fittings.ts'
 import { metres, onWall, plus, toWall, wallAxes } from '../model/geometry.ts'
-import { hollow, roomAt } from '../model/layout.ts'
+import { roomAt } from '../model/layout.ts'
 import type { Design, Fitting, Flat, Opening, Point, Wall } from '../model/schema.ts'
 import type { Reveal } from './reveals.ts'
 
@@ -165,13 +165,9 @@ function sashes(flat: Flat, o: Opening): Reveal[] {
 /** A white plate, with a rocker for each switch, or the three holes and the switch of each socket. */
 function plate(flat: Flat, f: Fitting): Reveal[] {
   const wall = wallOf(flat, f)!
+  const block = blocks(wall, sideOf(f))
   const { width, height } = plateOf(f)
-  // A plate is flat, so on a bent wall it is made on a straight one that touches the bend there.
-  const { along, length } = wallAxes(wall, f.at)
-  const [x, y] = onWall(wall, f.at, 0)
-  const ahead = (by: number): Point => [x + along[0] * by, y + along[1] * by]
-  const block = blocks({ ...wall, bend: 0, start: ahead(-f.at), end: ahead(length - f.at) }, sideOf(f))
-  const back = wall.thickness / 2 + hollow(wall, sideOf(f), width)
+  const back = wall.thickness / 2
   const face = back + 9
   /** A box by its middle from the middle of the plate, its size, and how far it reaches from the wall. */
   const part = (finish: string, [u, y]: Point, [w, h]: Point, v: Range) =>
@@ -184,10 +180,8 @@ function plate(flat: Flat, f: Fitting): Reveal[] {
   ]
   const each = Array.from({ length: f.gangs }, (_, i) => i - (f.gangs - 1) / 2)
   return [
-    // They start inside the wall, because the outside of a bend falls away behind their ends.
-    // The edge is only cut off from the wall out, so that 1 mm of it shows round the plate.
-    ...part('plastic-dark', [0, 0], [width + 2, height + 2], [back - 6, back + 2.5]),
-    ...part('lacquer-white', [0, 0], [width, height], [back - 6, face]),
+    ...part('plastic-dark', [0, 0], [width + 2, height + 2], [back - 1, back + 1]),
+    ...part('lacquer-white', [0, 0], [width, height], [back - 1, face]),
     ...each.flatMap((n) =>
       f.kind === 'switch'
         ? rocker([(n * 66) / f.gangs, 0], [66 / f.gangs, 66])

@@ -40,7 +40,7 @@ export function Curves({ room }: { room: string }) {
   const gone = displaced(imported, flat).flatMap((f) => {
     const own = fittingRoom(imported, f)
     return own && touched.has(own.id)
-      ? [{ id: f.id, text: `A ${f.kind} in ${own.name} has to move, because its part of the wall is gone` }]
+      ? [{ id: f.id, text: `A ${f.kind} in ${own.name} has to move, because the wall there is curved now` }]
       : []
   })
 

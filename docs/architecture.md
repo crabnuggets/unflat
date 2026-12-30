@@ -51,7 +51,7 @@
 - Corners are rounded before walls are bent, and a wall can have only one of the two. The corner is named by where it is in the imported flat.
 - Walls on a real floor plan differ by a few millimetres in thickness. A rounded corner takes the thicker one, so its outside is smooth and the small step is inside.
 - Pieces that hang on a wall move with it when it bends, straight across, so that straightening it puts them back. Floor pieces stay where they are and get a warning.
-- A fitting moves with a bent wall in the same way. One where a rounded corner replaces the wall is not drawn, and the app and Claude say that it has to move. A new place for it would be made up, and refusing the corner would be wrong, because an electrician can move a socket.
+- A fitting is not drawn on a bent wall or where a rounded corner replaces the wall, and the app and Claude say that it has to move. Sockets are rarely put on curved walls, because plates are flat, and bending a wall means building it again. There is no limit below which a bend can keep one, because any number would be made up. A new place for it would be made up too, and refusing the curve would be wrong, because an electrician can move a socket.
 - `pnpm load` refuses a flat with a fitting that is not on a wall, is in a doorway or window, or faces no room. It cannot tell if `side` is wrong on a wall between two rooms, so check those in the plan.
 - With no fittings recorded, `get_design` leaves the field out. An empty list would say that the flat has no sockets.
 - Saving a design drops fields that the running code does not know. Worktrees share `data/`, so an older server still running in one of them removes the curves of any design it saves.
