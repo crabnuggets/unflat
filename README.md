@@ -54,7 +54,7 @@ Family can look around a design in their own browser, also when your computer is
 
 Set it up once, in your main checkout and not in a Git worktree:
 
-1. Make a free account at [cloudflare.com](https://dash.cloudflare.com/sign-up).
+1. Make a free account at [cloudflare.com](https://dash.cloudflare.com/sign-up). Then open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) there, and choose your **Subdomain** under **Account details**. Every link you send shows it, so leave your address out of it. Changing it later breaks those links.
 2. Run `pnpm build`, then `pnpm cloud`. It opens Cloudflare in your browser to sign in, and asks what your guests call you.
 3. It shares a made-up flat with you and shows your link to it. Open that before you share your own flat.
 
