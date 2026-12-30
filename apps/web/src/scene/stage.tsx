@@ -37,6 +37,7 @@ import { material, roomOfNode, spotNodeId, spotOfNode } from './build-scene.ts'
 import { Annotations } from './annotations.tsx'
 import { Camera } from './capture.tsx'
 import { Pins, PlaceComment } from './comments.tsx'
+import { DrawOnChange } from './draw-on-change.tsx'
 import { youAreHere } from './marker.ts'
 import { FloorAbove, Outside } from './outside.tsx'
 import { PlanWalls } from './plan-walls.tsx'
@@ -51,8 +52,10 @@ type Controls = ComponentRef<typeof OrbitControls>
 export function Stage({ onReady }: { onReady: () => void }) {
   const view = useStore((s) => s.view)
   const flat = useFlat()
+  const software = useViewer((s) => s.softwareRenderer)
   // From above, with no ceilings, blue sky light would tint every floor. The studio look is kinder to colours.
-  const daylight = view === 'walk'
+  // Without post-processing, Pascal's daylight draws only the sky.
+  const daylight = view === 'walk' && !software
   const shown = useShown()!
   const selection = useStore((s) => s.selection)
   const dragging = useStore((s) => s.dragged !== null)
@@ -88,14 +91,18 @@ export function Stage({ onReady }: { onReady: () => void }) {
   const minutes = clock - (8 * 60 - flat.site.longitude * 4)
   useEffect(() => useViewer.getState().setTimeOfDayMinutes(minutes), [minutes])
 
+  // Pascal remembers this between visits, so it is set both ways.
+  useEffect(() => useViewer.getState().setShadows(!software), [software])
+
   return (
-    <Viewer selectionManager="custom" daylight={daylight} onSceneReadyChange={(ready) => ready && onReady()}>
+    <Viewer selectionManager="custom" daylight={daylight} disablePostFx={software} onSceneReadyChange={(ready) => ready && onReady()}>
       {view === 'walk' ? <Walk flat={flat} design={design} /> : <Orbit flat={flat} view={view} />}
+      <DrawOnChange />
       <WallRepair />
       <Reveals flat={flat} design={design} />
       <SceneEnvironment />
       {view === 'plan' && <PlanWalls flat={flat} />}
-      {daylight && <Coves flat={flat} design={design} />}
+      {view === 'walk' && <Coves flat={flat} design={design} />}
       {daylight && <Outside flat={flat} minutes={minutes} />}
       {daylight && <FloorAbove flat={flat} />}
       {daylight && <Fill flat={flat} minutes={minutes} />}

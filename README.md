@@ -21,6 +21,7 @@ With no data it opens a made-up one-bedroom flat. The flat is empty until you [b
 ## Use it
 
 - **Overview** shows the whole flat from a corner. **Plan** looks straight down and shows sizes, clearances, and the [sockets and light switches](#add-your-sockets-and-light-switches) you have added. **Walk** puts you in the room at eye level, with a slider for the time of day.
+- Without a graphics card, everything is drawn without shadows and daylight, so there is no slider. Looking around is slow, but it works.
 - Click a room on the small plan to go there, or click a piece of furniture to select it. Drag a piece to move it. It snaps to walls and warns you when it does not fit.
 - Each place for a piece is a spot, such as "Sofa". A spot holds several options, and switching between them never moves the spot. Point at an option to see it in place before you choose it.
 - Click a room and go to **Curves** to change its shape. You can add a cove, which is a curve between the walls and the ceiling, bend a wall, or round an outside corner. Curves belong to the design, so your other designs keep straight walls. Coves only show in **Walk**.

@@ -24,6 +24,8 @@
 | Interactive view | Browser app: TypeScript, React, React Three Fiber | Blender does not suit walking around and swapping furniture | The live view is not good enough to judge size, colour and layout |
 | 3D engine | [Pascal](https://github.com/pascalorg/editor)'s `core`, `viewer` and `nodes` npm packages, pinned to an exact version | MIT licensed, and already draws walls, openings, doors, daylight and walking | An upgrade breaks something Unflat cannot work around |
 | Realistic view | Our own path tracer, in `scene/still/`. It draws over Pascal's picture once you stand still in a walk | Pascal gives a custom material only a colour, and its room light is approximate, so cloth, paper, shadows under furniture and lamplight never looked real. Following real light paths fixes all of these, but takes seconds, not milliseconds | Pascal can do this itself |
+| When to draw | Only when something changes, and until that has settled. `scene/draw-on-change.tsx` holds the last picture the rest of the time | Pascal draws all the time, up to 50 pictures a second. Without a graphics card that kept 4 processor cores busy while nobody touched the page | Something in the flat moves by itself |
+| Without a graphics card | No shadows, post-processing or daylight, so a walk has the same light as the overview | The processor has to draw everything. With them, a furnished flat took about half a minute to show, and a walk as long again | Pascal gets a lighter daylight |
 | Editor | Our own, not Pascal's | Pascal edits buildings. Unflat edits spots and options in a finished flat, and its designs must not depend on Pascal's format | |
 | Coves, bent walls and rounded corners | Numbers in a design, on top of a flat that stays as imported | They are choices about the renovation, like finishes, so designs can differ in them, and comparing, copying and undo already work. The flat stays a record of the floor plan | The user wants to draw or move walls |
 | What can curve | Light walls between two rooms, up to the ceiling, with no door, window or other wall along them. Corners where two such walls meet, except that these can have a door or window away from the corner | Structural and outside walls cannot be changed. Doors and windows are flat, and a wall that meets a bend would need a new length and end | The user needs a door in a curved wall |
@@ -137,6 +139,13 @@ These are for version 1.1.6. Check them when upgrading.
 - Ceilings hang 10 mm below the height they are given. The coves are lowered to match, or they would meet the ceiling at an angle.
 - Coves are our own mesh, because Pascal has no such shape. They are left out of the views from above, which look down through the ceiling.
 - Pascal builds walls as soon as its wall system mounts, but starts listening for built walls a moment later. On a busy page, a wall built in between keeps too few materials for its finishes. Daylight then throws `Cannot read properties of undefined (reading 'side')`, so `WallRepair` has such walls built again.
+
+**Drawing**
+
+- While the picture is held, everything that runs on each frame still does. Only the drawing stops. A change shows if it goes through a store, moves the camera or loads a texture. Anything else that changes the scene has to ask for a frame itself.
+- Pascal has no signal for when its light has finished fading, so the 3 seconds in `draw-on-change.tsx` are measured. Shorter leaves a walk too dark. Without a graphics card nothing fades, but Pascal merges furniture 0.2 seconds after a change, and until then the plan still shows ceiling fans.
+- Pascal decides that there is no graphics card before its first frame, and sets `softwareRenderer`. Chrome still offers WebGPU then, but gives no adapter, so `'gpu' in navigator` is not a test for it.
+- Without post-processing, Pascal's daylight look draws the sky and nothing else.
 
 **Light**
 
