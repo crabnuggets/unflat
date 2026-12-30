@@ -1,3 +1,4 @@
+import { useViewer } from '@pascal-app/viewer'
 import { Box, Footprints, Maximize, MessageSquarePlus, Square } from 'lucide-react'
 import { frame, mayComment, placeComment, selectedRoom, setView, useStore, type View, walkIn } from '../state/store.ts'
 
@@ -16,6 +17,8 @@ export function ViewBar() {
   const commenting = useStore((s) => s.commenting)
   const guest = useStore((s) => s.guest)
   const canComment = useStore(mayComment)
+  // Daylight is left out when the processor has to do the drawing, so the time would change nothing.
+  const daylight = useViewer((s) => !s.softwareRenderer)
   if (comparing) return null
   // Walking takes a mouse to look around and keys to move.
   const canWalk = matchMedia('(any-pointer: fine)').matches
@@ -41,7 +44,7 @@ export function ViewBar() {
           <Maximize size={17} />
         </button>
       )}
-      {view === 'walk' && (
+      {view === 'walk' && daylight && (
         <label className="clock">
           <span className="unseen">Time of day</span>
           <input

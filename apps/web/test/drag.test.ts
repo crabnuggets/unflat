@@ -22,7 +22,7 @@ vi.mock('@pascal-app/viewer', async () => {
   const { create } = await import('zustand')
   // Its other settings are only about how things look.
   const settings = (cameraMode: string): object =>
-    new Proxy({ cameraMode, setCameraMode }, { get: (known, name) => known[name as never] ?? (() => {}) })
+    new Proxy({ cameraMode, setCameraMode, softwareRenderer: false }, { get: (known, name) => known[name as never] ?? (() => {}) })
   const setCameraMode = (mode: string) => useViewer.setState(settings(mode), true)
   const useViewer = create(() => settings('perspective'))
   return {
@@ -30,6 +30,7 @@ vi.mock('@pascal-app/viewer', async () => {
     Viewer: ({ children }: { children: ReactNode }) =>
       createElement(Canvas, { gl: noGpu as never, frameloop: 'never', resize: { debounce: 0 } }, createElement(PascalCamera), children),
     SceneEnvironment: () => null,
+    holdLiveFrame: () => () => {},
     resolveMaterialRef: () => new MeshStandardMaterial(),
     useFirstPersonHud: () => null,
   }
