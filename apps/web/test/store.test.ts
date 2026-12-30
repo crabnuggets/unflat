@@ -41,6 +41,7 @@ beforeEach(async () => {
   )
   vi.mocked(api.open).mockImplementation(async () => storage.designs())
   vi.mocked(api.comments).mockImplementation((id) => reply(() => storage.comments(id)))
+  vi.mocked(api.messages).mockResolvedValue([])
   vi.mocked(api.addComment).mockImplementation((id, comment) =>
     reply(() => {
       storage.addComment(id, comment)

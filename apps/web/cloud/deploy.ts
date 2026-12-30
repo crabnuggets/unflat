@@ -64,7 +64,7 @@ writeFileSync(
     compatibility_date: '2026-12-17',
     workers_dev: true,
     preview_urls: false,
-    assets: { directory: 'site', run_worker_first: ['/api/*', '/models/*'] },
+    assets: { directory: 'site', run_worker_first: ['/api/*', '/models/*', '/comments/*'] },
     // Wrangler makes these the first time. After that it finds them through the Worker.
     d1_databases: [{ binding: 'DB', database_name: 'unflat' }],
     kv_namespaces: [{ binding: 'FILES' }],

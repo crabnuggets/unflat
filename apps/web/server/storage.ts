@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Comment, Design, type DesignSummary, Flat, Item, type NewComment } from '../src/model/schema.ts'
+import { Comment, Design, type DesignSummary, Flat, Item, Message, type NewComment } from '../src/model/schema.ts'
 
 export class NotFound extends Error {}
 
@@ -14,6 +14,8 @@ export class Storage {
   readonly models: string
   /** A picture of the view for each comment, named after it. */
   readonly pictures: string
+  /** The same for guests' comments that the owner has not approved. */
+  readonly unread: string
   private readonly db: DatabaseSync
 
   constructor(dir: string) {
@@ -21,6 +23,8 @@ export class Storage {
     this.pictures = join(dir, 'comments')
     mkdirSync(this.models, { recursive: true })
     mkdirSync(this.pictures, { recursive: true })
+    this.unread = join(dir, 'unread')
+    mkdirSync(this.unread, { recursive: true })
     // The app, the MCP server and imports are separate processes. One waits while another writes.
     this.db = new DatabaseSync(join(dir, 'unflat.db'), { timeout: 3000 })
     this.db.exec(`
@@ -36,6 +40,10 @@ export class Storage {
       CREATE TABLE IF NOT EXISTS comments (
         id TEXT PRIMARY KEY, design TEXT NOT NULL REFERENCES designs(id), data TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS messages (
+        id TEXT PRIMARY KEY, design TEXT NOT NULL REFERENCES designs(id), data TEXT NOT NULL, rejected INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS cleared (reply TEXT PRIMARY KEY, sent INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `)
   }
@@ -128,10 +136,14 @@ export class Storage {
       .sort((a, b) => a.number - b.number)
   }
 
+  private nextNumber(design: string) {
+    return Math.max(0, ...this.comments(design).map((c) => c.number)) + 1
+  }
+
   addComment(design: string, { picture, ...input }: NewComment): Comment {
     const id = randomUUID()
     return this.atOnce(() => {
-      const number = Math.max(0, ...this.comments(design).map((c) => c.number)) + 1
+      const number = this.nextNumber(design)
       const comment = Comment.parse({ ...input, id, design, number, state: 'open', replies: [], createdAt: new Date().toISOString() })
       this.putComment(comment, false)
       writeFileSync(join(this.pictures, `${id}.webp`), picture.split(',')[1]!, 'base64')
@@ -139,12 +151,17 @@ export class Storage {
     })
   }
 
+  comment(id: string): Comment | undefined {
+    const row = this.db.prepare('SELECT data FROM comments WHERE id = ?').get(id)
+    return row && Comment.parse(JSON.parse(row.data as string))
+  }
+
   /** Changes the newest version of a comment, so the user and Claude can both reply at the same time. */
   changeComment(id: string, change: (comment: Comment) => Comment): Comment {
     return this.atOnce(() => {
-      const row = this.db.prepare('SELECT data FROM comments WHERE id = ?').get(id)
-      if (!row) throw new NotFound(`No comment called ${id}`)
-      const comment = change(Comment.parse(JSON.parse(row.data as string)))
+      const before = this.comment(id)
+      if (!before) throw new NotFound(`No comment called ${id}`)
+      const comment = change(before)
       this.putComment(comment, true)
       return comment
     })
@@ -155,6 +172,75 @@ export class Storage {
     this.db
       .prepare(`INSERT OR ${replace ? 'REPLACE' : 'IGNORE'} INTO comments (id, design, data) VALUES (?, ?, ?)`)
       .run(comment.id, comment.design, JSON.stringify(Comment.parse(comment)))
+  }
+
+  // What guests wrote waits here until the owner approves it. The MCP server must not read it, because
+  // Claude would take it for something the user asked for.
+
+  /** What the owner still has to read, oldest first. */
+  messages(): Message[] {
+    return this.db
+      .prepare(
+        `SELECT messages.data FROM messages JOIN designs ON designs.id = design
+         WHERE NOT rejected AND deleted_at IS NULL ORDER BY messages.data ->> 'at'`,
+      )
+      .all()
+      .map((row) => Message.parse(JSON.parse(row.data as string)))
+  }
+
+  /** Whether this computer can take in a message that it does not have yet. */
+  lacksMessage({ id, design, comment, at }: Pick<Message, 'id' | 'design' | 'comment' | 'at'>) {
+    if (!this.hasDesign(design) || this.db.prepare('SELECT 1 FROM messages WHERE id = ?').get(id)) return false
+    // An approved message is a comment or a reply, also after restoring a backup.
+    if (!comment) return !this.comment(id)
+    return this.comment(comment)?.replies.every((r) => r.by !== 'guest' || r.at !== at) ?? false
+  }
+
+  addMessage(message: Message, picture: Uint8Array | null) {
+    this.atOnce(() => {
+      if (!this.lacksMessage(message)) return
+      if (picture) writeFileSync(join(this.unread, `${message.id}.webp`), picture)
+      this.db
+        .prepare('INSERT INTO messages (id, design, data) VALUES (?, ?, ?)')
+        .run(message.id, message.design, JSON.stringify(Message.parse(message)))
+    })
+  }
+
+  /** Makes a message a comment or a reply like any other, or rejects it. */
+  decide(id: string, approve: boolean) {
+    this.atOnce(() => {
+      const row = this.db.prepare('SELECT data FROM messages WHERE id = ? AND NOT rejected').get(id)
+      if (!row) throw new Conflict('This has been approved or rejected already')
+      const { design, guest, at, text, comment, pin } = Message.parse(JSON.parse(row.data as string))
+      if (approve) {
+        const on = comment && this.comment(comment)
+        if (on) this.putComment({ ...on, state: 'open', replies: [...on.replies, { by: 'guest', text, at }] }, true)
+        if (pin) {
+          const number = this.nextNumber(design)
+          this.putComment({ ...pin, id, author: `guest:${guest}`, design, number, text, state: 'open', replies: [], createdAt: at }, false)
+        }
+        this.db.prepare('DELETE FROM messages WHERE id = ?').run(id)
+      } else this.db.prepare('UPDATE messages SET rejected = 1 WHERE id = ?').run(id)
+
+      const picture = join(this.unread, `${id}.webp`)
+      if (pin && approve) renameSync(picture, join(this.pictures, `${id}.webp`))
+      else if (pin) rmSync(picture, { force: true })
+    })
+  }
+
+  isRejected(message: string) {
+    return this.db.prepare('SELECT 1 FROM messages WHERE id = ? AND rejected').get(message) !== undefined
+  }
+
+  /** The replies that the owner has seen before they went to a guest: true was sent, and false was held back. */
+  cleared(): Map<string, boolean> {
+    const rows = this.db.prepare('SELECT reply, sent FROM cleared').all()
+    return new Map(rows.map((row) => [row.reply as string, row.sent === 1]))
+  }
+
+  clear(replies: string[], sent: boolean) {
+    const add = this.db.prepare('INSERT OR REPLACE INTO cleared (reply, sent) VALUES (?, ?)')
+    for (const reply of replies) add.run(reply, sent ? 1 : 0)
   }
 
   /** Keeps the other processes from writing between a read and the write that follows from it. */

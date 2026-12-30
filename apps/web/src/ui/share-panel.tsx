@@ -87,8 +87,8 @@ export function SharePanel() {
         </button>
       </header>
       <p className="hint">
-        Guests can look around but not change anything. They see the names of this design, its rooms and its pieces. Prices, shop links,
-        notes, hidden pieces and options you did not choose stay on this computer.{' '}
+        Guests can look around and comment, but not change anything. They see the names of this design, its rooms and its pieces. Prices,
+        shop links, notes, hidden pieces and options you did not choose stay on this computer.{' '}
         <a className="link" href={`/guest/?design=${id}`} target="_blank" rel="noreferrer">
           See what they get
         </a>
@@ -110,15 +110,18 @@ function Shared({ view, busy, problem, run }: Props) {
   const version = useStore((s) => s.version)
   const designs = useStore((s) => s.designs)
   const [person, setPerson] = useState('')
+  const [held, setHeld] = useState<string[]>([])
   const share = view.shares.find((s) => s.design === id)
   const elsewhere = view.shares.filter((s) => !designs.some((d) => d.id === s.design))
-  const changed = share !== undefined && (share.version !== version || share.outdated)
+  const changed = share !== undefined && (share.version !== version || share.outdated || share.news || share.replies.length > 0)
 
   const upload = () =>
     run(share ? 'Updating what guests see' : 'Uploading. The first time can take a few minutes', async () => {
       await flush()
       if (useStore.getState().saving !== 'saved') throw new Error('Your last change is not saved, so it cannot be shared yet.')
-      return api.share(id)
+      // Only what is on screen now, because Claude can reply at any time.
+      const keys = share?.replies.map((r) => r.key) ?? []
+      return api.share(id, { send: keys.filter((key) => !held.includes(key)), hold: keys.filter((key) => held.includes(key)) })
     })
   const add = () =>
     run('Adding', async () => {
@@ -131,6 +134,30 @@ function Shared({ view, busy, problem, run }: Props) {
     <>
       <section>
         <p>{stateOf(share, version)}</p>
+        {share && share.replies.length > 0 && (
+          <>
+            <h3>New replies</h3>
+            <p className="quiet">Update sends the ticked ones to the guest who wrote the comment. The others stay here for good.</p>
+            <ul className="outgoing">
+              {share.replies.map(({ key, guest, number, by, text }) => (
+                <li key={key}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!held.includes(key)}
+                      disabled={busy !== ''}
+                      onChange={(e) => setHeld(e.target.checked ? held.filter((k) => k !== key) : [...held, key])}
+                    />
+                    <span className="quiet">
+                      {by === 'user' ? 'You' : 'Claude'} to {guest}, on comment {number}
+                    </span>
+                    <span className="said">{text}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <button
           type="button"
           className={changed || !share ? 'button wide strong' : 'button wide'}
@@ -173,7 +200,7 @@ function Shared({ view, busy, problem, run }: Props) {
                 />
                 <Careful
                   label="Remove"
-                  question={`${guest.name} loses every design.`}
+                  question={`${guest.name} loses every design. Their comments stay here.`}
                   disabled={busy !== ''}
                   onSure={() => void run('Removing', () => api.removeGuest(guest.id))}
                 />
@@ -208,7 +235,7 @@ function Shared({ view, busy, problem, run }: Props) {
         <section>
           <Careful
             label="Stop sharing"
-            question="Nobody can open this design any more, and its copy is deleted."
+            question="Nobody can open this design any more, and its copy is deleted. Comments stay here."
             disabled={busy !== ''}
             onSure={() => void run('Stopping', () => api.stopSharing(id))}
           />
@@ -243,5 +270,6 @@ function stateOf(share: Props['view']['shares'][number] | undefined, version: nu
   if (share.version > version) return 'Guests see a newer version than the one here. Updating replaces it with this one.'
   if (share.version < version) return `Guests see this design as it was on ${when(share.updatedAt)}.`
   if (share.outdated) return 'The guest page has changed since you shared this. Update it so that it keeps working.'
+  if (share.news || share.replies.length > 0) return 'Guests see this design as it is now, but not yet what became of their comments.'
   return 'Guests see this design as it is now.'
 }

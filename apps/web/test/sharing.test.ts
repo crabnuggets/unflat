@@ -1,12 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Me } from '../cloud/worker.ts'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Me, OwnMessage } from '../cloud/worker.ts'
 import { ownersOwn, settingsFile, Sharing } from '../server/sharing.ts'
 import type { Storage } from '../server/storage.ts'
+import { threads } from '../src/model/threads.ts'
 import { designOf, items, sampleFlat, spot, temporaryStorage } from './fixtures.ts'
 
 // The Worker is a separate program, which is slow when the computer is busy.
@@ -49,7 +50,7 @@ async function view() {
   return now
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   // As in a test or a worktree, wherever this runs.
   vi.stubEnv('UNFLAT_DATA', 'temporary')
   build = 'one'
@@ -59,6 +60,11 @@ beforeEach(async () => {
   storage.saveDesign({ ...designOf(spot('sofa', 'sofa-linen-oak', [500, 1900])), id: 'one', name: 'One' }, 0)
   const two = designOf(spot('sofa', 'sofa-linen-oak', [500, 1900]), spot('coffee', 'coffee-oak-round', [1500, 1900]))
   storage.saveDesign({ ...two, id: 'two', name: 'Two' }, 0)
+  sharing = connect()
+})
+
+// With the storage of the test itself, because this also collects the comments that are left.
+afterEach(async () => {
   sharing = connect()
   const { guests, shares } = await view()
   for (const guest of guests) await sharing.changeGuest('DELETE', guest.id)
@@ -79,7 +85,8 @@ const open = (link: string, origin = address) =>
 /** What a guest's browser gets after opening their link. */
 async function browse(link: string) {
   const cookie = (await open(link)).headers.get('set-cookie')!.split(';')[0]!
-  return (path: string) => fetch(address + path, { headers: { cookie } })
+  return (path: string, body?: BodyInit, origin = address) =>
+    fetch(address + path, body === undefined ? { headers: { cookie } } : { method: 'POST', headers: { cookie, origin }, body })
 }
 
 /** The designs and models that a guest can get. */
@@ -180,6 +187,166 @@ describe('the owner', () => {
     expect(() => storage.deleteDesign('one')).toThrow('Stop sharing')
     await sharing.stop('one')
     storage.deleteDesign('one')
+  })
+})
+
+describe('a comment from a guest', () => {
+  const pin = { on: { kind: 'floor' }, room: 'living', point: [1000, 1000, 0], from: [3000, 3000, 1600] }
+  const said = (text: string, picture = 'RIFF....WEBP of the view') => `${JSON.stringify({ text, comment: null, pin })}\n${picture}`
+  const again = (comment: string, text: string) => `${JSON.stringify({ text, comment, pin: null })}\n`
+
+  /** Someone who may see the design "one". */
+  async function guest(name: string) {
+    const { id, link } = await invite(name, 'one')
+    const get = await browse(link)
+    const [design] = ((await (await get('/api/me')).json()) as Me).designs
+    const path = `/api/designs/${design!.id}/comments`
+    const own = async () => threads('one', (await (await get(path)).json()) as OwnMessage[])
+    return { id, get, path, own, write: (body: BodyInit, origin?: string) => get(path, body, origin) }
+  }
+  const update = async (choice: (keys: string[]) => { send: string[]; hold: string[] } = (send) => ({ send, hold: [] })) => {
+    const [share] = (await view()).shares
+    return sharing.share('one', choice(share!.replies.map((r) => r.key)))
+  }
+  const reply = (id: string, by: 'user' | 'claude', text: string) =>
+    storage.changeComment(id, (c) => ({ ...c, replies: [...c.replies, { by, text, at: new Date().toISOString() }] }))
+  const pictures = (folder: string) => readdirSync(folder).map((file) => readFileSync(join(folder, file), 'utf8'))
+
+  beforeEach(() => sharing.share('one'))
+
+  it('waits for the owner, and is then a comment like any other', async () => {
+    const mum = await guest('Mum')
+    expect((await mum.write(said('A warmer floor?'))).status).toBe(200)
+    expect(await mum.own()).toMatchObject([{ number: 1, text: 'A warmer floor?', status: 'sent' }])
+
+    await view()
+    await view()
+    const [message] = storage.messages()
+    expect(storage.messages()).toMatchObject([{ guest: 'Mum', design: 'one', text: 'A warmer floor?' }])
+    // This is all that Claude gets to see.
+    expect(storage.comments('one')).toEqual([])
+    expect(pictures(storage.pictures)).toEqual([])
+
+    storage.decide(message!.id, true)
+    expect(storage.messages()).toEqual([])
+    expect(storage.comments('one')).toMatchObject([{ id: message!.id, author: 'guest:Mum', number: 1, state: 'open', ...pin }])
+    expect(pictures(storage.pictures)).toEqual(['RIFF....WEBP of the view'])
+    expect(readdirSync(storage.unread)).toEqual([])
+
+    // It is not collected again.
+    await view()
+    expect(storage.messages()).toEqual([])
+    await update()
+    expect(await mum.own()).toMatchObject([{ status: 'open' }])
+  })
+
+  it('can be rejected, which the guest sees and Claude does not', async () => {
+    const mum = await guest('Mum')
+    await mum.write(said('Paint it black'))
+    await view()
+    storage.decide(storage.messages()[0]!.id, false)
+    await update()
+    expect(await mum.own()).toMatchObject([{ status: 'rejected' }])
+    expect(storage.messages()).toEqual([])
+    expect(storage.comments('one')).toEqual([])
+    expect([...readdirSync(storage.unread), ...readdirSync(storage.pictures)]).toEqual([])
+  })
+
+  it('gets only the replies that the owner saw and let through', async () => {
+    const mum = await guest('Mum')
+    await mum.write(said('A warmer floor?'))
+    await view()
+    const { id } = storage.messages()[0]!
+    storage.decide(id, true)
+    reply(id, 'claude', 'It is oak now')
+    reply(id, 'user', 'She says this every year')
+    expect((await view()).shares).toMatchObject([{ news: true, replies: [{ guest: 'Mum', by: 'claude' }, { by: 'user' }] }])
+
+    await update((keys) => {
+      reply(id, 'claude', 'Written after the owner looked')
+      return { send: [keys[0]!], hold: [keys[1]!] }
+    })
+    const texts = async () => (await mum.own())[0]!.replies.map((r) => r.text)
+    expect(await texts()).toEqual(['It is oak now'])
+    expect((await view()).shares).toMatchObject([{ replies: [{ text: 'Written after the owner looked' }] }])
+    // Nothing takes a reply out again once it is held back.
+    await update()
+    expect(await texts()).toEqual(['It is oak now', 'Written after the owner looked'])
+    expect((await view()).shares).toMatchObject([{ news: false, replies: [] }])
+  })
+
+  it('can be replied on by its guest, once the owner has answered', async () => {
+    const mum = await guest('Mum')
+    await mum.write(said('A warmer floor?'))
+    await view()
+    const { id } = storage.messages()[0]!
+    expect((await mum.write(again(id, 'Hello?'))).status).toBe(409)
+    storage.decide(id, true)
+    storage.changeComment(id, (c) => ({ ...c, state: 'done' }))
+    await update()
+
+    expect((await mum.write(again(id, 'Darker please'))).status).toBe(200)
+    await view()
+    expect(storage.comments('one')[0]).toMatchObject({ state: 'done', replies: [] })
+    storage.decide(storage.messages()[0]!.id, true)
+    expect(storage.comments('one')[0]).toMatchObject({ state: 'open', replies: [{ by: 'guest', text: 'Darker please' }] })
+    await view()
+    expect(storage.messages()).toEqual([])
+  })
+
+  it('stays between that guest and the owner', async () => {
+    const mum = await guest('Mum')
+    const dad = await guest('Dad')
+    await mum.write(said('A warmer floor?'))
+    await view()
+    const { id } = storage.messages()[0]!
+    storage.decide(id, true)
+    await update()
+
+    expect(await (await mum.get(`/comments/${id}.webp`)).text()).toBe('RIFF....WEBP of the view')
+    expect((await dad.get(`/comments/${id}.webp`)).status).toBe(404)
+    expect(await dad.own()).toEqual([])
+    expect((await dad.write(again(id, 'I disagree'))).status).toBe(409)
+    for (const path of [mum.path, `/comments/${id}.webp`]) expect((await fetch(address + path)).status).toBe(401)
+    expect((await mum.write(said('Not me'), 'https://evil.example')).status).toBe(403)
+    await sharing.changeGuest('DELETE', `${mum.id}/designs/one`)
+    expect((await mum.write(said('Still here?'))).status).toBe(404)
+  })
+
+  it('has limits', async () => {
+    const mum = await guest('Mum')
+    expect((await mum.write(said('No picture', ''))).status).toBe(400)
+    expect((await mum.write(said('Not a picture', '<script>'))).status).toBe(400)
+    expect((await mum.write(said('Huge', `RIFF....WEBP${'x'.repeat(1_000_000)}`))).status).toBe(413)
+    for (let i = 0; i < 50; i++) expect((await mum.write(said(`Comment ${i}`))).status).toBe(200)
+    expect((await mum.write(said('One more'))).status).toBe(429)
+    // What does not look like a comment never gets to the owner.
+    const dad = await guest('Dad')
+    expect((await dad.write(`{"text":"","comment":null,"pin":null}\nRIFF....WEBP`)).status).toBe(200)
+    await view()
+    expect(storage.messages()).toHaveLength(50)
+  })
+
+  it('is collected before anything deletes it', async () => {
+    const files = async () => (await (await worker.getKVNamespace('FILES')).list()).keys.map((key) => key.name)
+    const mum = await guest('Mum')
+    const dad = await guest('Dad')
+    await mum.write(said('From Mum'))
+    const picture = (await files()).find((name) => /^.{36}\.webp$/.test(name))!
+    const stored = await (await worker.getKVNamespace('FILES')).get(picture, 'arrayBuffer')
+    await (await worker.getKVNamespace('FILES')).delete(picture)
+    await expect(sharing.changeGuest('DELETE', mum.id)).rejects.toThrow('nothing is deleted yet')
+    await expect(sharing.stop('one')).rejects.toThrow('nothing is deleted yet')
+    expect((await dad.write(said('Too late'))).status).toBe(404)
+    await (await worker.getKVNamespace('FILES')).put(picture, stored!)
+
+    await sharing.changeGuest('DELETE', mum.id)
+    expect(storage.messages()).toMatchObject([{ guest: 'Mum', text: 'From Mum' }])
+    expect(await files()).not.toContain(picture)
+    await sharing.stop('one')
+    expect(await files()).toEqual([])
+    storage.decide(storage.messages()[0]!.id, true)
+    expect(existsSync(join(storage.pictures, picture))).toBe(true)
   })
 })
 

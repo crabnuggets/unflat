@@ -2,13 +2,16 @@ import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { handle } from '../server/api.ts'
+import type { Storage } from '../server/storage.ts'
+import { Message } from '../src/model/schema.ts'
 import { sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
 
 let server: Server
 let port: number
+let storage: Storage
 
 beforeEach(async () => {
-  const storage = temporaryStorage()
+  storage = temporaryStorage()
   storage.saveFlat(sampleFlat)
   storage.saveDesign(sampleDesign, 0)
   server = createServer((req, res) => {
@@ -104,4 +107,19 @@ it('opens a finished comment again when the user replies, and then no longer let
   // Only Claude says that something is done, and nobody can write as someone else.
   expect((await change({ state: 'done' })).status).toBe(400)
   expect((await change({ reply: 'Done', by: 'claude' })).status).toBe(400)
+})
+
+it('lets the owner read what a guest wrote and approve it, but not change the words', async () => {
+  const { text, picture: _, ...pin } = comment
+  const message = { id: 'from-mum', design: sampleDesign.id, guest: 'Mum', at: '2026-01-01T00:00:00.000Z', text, comment: null, pin }
+  storage.addMessage(Message.parse(message), Buffer.from('RIFF\0\0\0\0WEBP'))
+  expect((await call('GET', '/api/messages')).body).toMatchObject([{ guest: 'Mum', text: 'Warmer' }])
+  expect(await call('GET', '/unread/from-mum.webp')).toMatchObject({ status: 200, body: 'RIFF\0\0\0\0WEBP' })
+  expect((await call('GET', '/comments/from-mum.webp')).status).toBe(404)
+
+  expect((await call('POST', '/api/messages/from-mum', { approve: true })).body).toEqual([])
+  expect((await call('POST', '/api/messages/from-mum', { approve: false })).status).toBe(409)
+  expect((await call('GET', '/comments/from-mum.webp')).status).toBe(200)
+  expect((await call('POST', '/api/comments/from-mum', { text: 'Buy a new sofa' })).status).toBe(409)
+  expect((await call('POST', '/api/comments/from-mum', { reply: 'Yes' })).status).toBe(200)
 })

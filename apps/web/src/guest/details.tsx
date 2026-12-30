@@ -1,8 +1,10 @@
 import { X } from 'lucide-react'
 import { choicesFor, finishOf, partName } from '../model/finishes.ts'
 import { itemOf, roomOf } from '../model/layout.ts'
-import { select, useStore } from '../state/store.ts'
+import { standing } from '../model/threads.ts'
+import { reply, select, useStore } from '../state/store.ts'
 import { useFlat } from '../state/use-shown.ts'
+import { Head, Thread, Write } from '../ui/comment-panel.tsx'
 import { RoomHead } from '../ui/room-head.tsx'
 import { chip } from '../ui/swatches.tsx'
 import { size, Thumb } from '../ui/thumb.tsx'
@@ -24,6 +26,23 @@ function Finishes({ parts }: { parts: [name: string, finish: string][] }) {
         })}
       </dl>
     </section>
+  )
+}
+
+/** One of the guest's own comments. */
+export function CommentDetails({ id }: { id: string }) {
+  const comment = useStore((s) => s.comments.find((c) => c.id === id))
+  const host = useStore((s) => s.host)
+  if (!comment || !('status' in comment)) return null
+  const { number, status } = comment
+  return (
+    <>
+      <Head title={`Comment ${number}`} comment={comment} />
+      <img className="seen" src={`/comments/${id}.webp`} alt="The view when you wrote this, with a ring around the pin" />
+      <Thread comment={comment} author="You" names={{ user: host, claude: `${host}'s AI assistant`, guest: 'You' }} />
+      <p className={status === 'done' ? 'fits' : 'quiet'}>{standing(comment, host)}</p>
+      {status !== 'sent' && status !== 'rejected' && <Write label="Reply" send="Send" onSend={(text) => reply(id, text)} />}
+    </>
   )
 }
 

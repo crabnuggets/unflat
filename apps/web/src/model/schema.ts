@@ -204,6 +204,7 @@ export const CommentText = z.string().trim().min(1, 'Write something first').max
 
 export const Comment = z.object({
   id: Id,
+  /** `guest:` and a name for a comment from a guest. */
   author: z.string().default('local'),
   design: Id,
   /** 1, 2, 3 in its design, so that the user can say "do comment 3". */
@@ -216,13 +217,38 @@ export const Comment = z.object({
   from: Place,
   /** Claude marks a comment done. Only the user resolves it. */
   state: z.enum(['open', 'done', 'resolved']),
-  replies: z.array(z.object({ by: z.enum(['user', 'claude']), text: CommentText, at: z.string() })),
+  /** `guest` is the guest who wrote the comment, because nobody else can reply on it. */
+  replies: z.array(z.object({ by: z.enum(['user', 'claude', 'guest']), text: CommentText, at: z.string() })),
   createdAt: z.string(),
 })
 export type Comment = z.infer<typeof Comment>
+export type Reply = Comment['replies'][number]
+
+/** The name of the guest who wrote a comment, if a guest did. */
+export const guestOf = ({ author }: Pick<Comment, 'author'>) => author.match(/^guest:(.+)$/s)?.[1]
+
+const Where = Comment.pick({ on: true, room: true, point: true, from: true })
+
+/** What a guest wrote. It is a comment, or a reply on one, only after the owner approves it. */
+export const Message = z
+  .object({
+    id: Id,
+    design: Id,
+    /** The guest's name. */
+    guest: z.string().min(1),
+    at: z.string(),
+    text: CommentText,
+    /** The comment that this is a reply on. */
+    comment: Id.nullable(),
+    /** Where a new comment is. */
+    pin: Where.nullable(),
+  })
+  .refine(({ comment, pin }) => (comment === null) !== (pin === null), 'Either a reply or a new comment')
+export type Message = z.infer<typeof Message>
 
 /** What the app sends. The server fills in the rest. */
-export const NewComment = Comment.pick({ text: true, on: true, room: true, point: true, from: true }).extend({
+export const NewComment = Where.extend({
+  text: CommentText,
   /** The view with the pin drawn on it, as a data URL. Every WebP file starts with these letters. */
   picture: z.string().startsWith('data:image/webp;base64,UklGR', 'Not a WebP picture'),
 })

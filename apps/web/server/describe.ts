@@ -4,7 +4,18 @@ import { choicesFor } from '../src/model/finishes.ts'
 import { displaced, fittingRoom, pointOf } from '../src/model/fittings.ts'
 import { onWall, wallAxes } from '../src/model/geometry.ts'
 import { clearances, type Items, itemOf, problems, roomAt, roomOf } from '../src/model/layout.ts'
-import type { Comment, Design, Fitting, Flat, Item, Opening, Room, Spot, Wall } from '../src/model/schema.ts'
+import {
+  type Comment,
+  type Design,
+  type Fitting,
+  type Flat,
+  guestOf,
+  type Item,
+  type Opening,
+  type Room,
+  type Spot,
+  type Wall,
+} from '../src/model/schema.ts'
 import { bendable, cornerKey, roundable, shaped, shapeOf } from '../src/model/shaped.ts'
 
 // What Claude reads. Fields that are not set are left out to keep replies short.
@@ -167,6 +178,8 @@ export function describeComment(comment: Comment, design: Design, imported: Flat
   return {
     id,
     number,
+    // Without the name, which would only find its way into something public.
+    byGuest: guestOf(comment) !== undefined || undefined,
     text,
     state,
     replies,

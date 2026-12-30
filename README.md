@@ -62,9 +62,19 @@ Then restart Unflat, open the menu on a design's name and choose **Share**. Pres
 
 - Guests keep seeing the same copy until you press **Update**.
 - Walking around needs a computer. A phone shows Overview and Plan.
-- **Stop sharing** deletes the copy and the models that only it used. Cloudflare keeps older versions of the database for 7 days, and a page that a guest has open stays open.
+- **Stop sharing** deletes the copy, its comments and the models that only it used. Comments you have not read are collected first. Cloudflare keeps older versions of the database for 7 days, and a page that a guest has open stays open.
 - After you update Unflat, run `pnpm build` and `pnpm cloud` again. Then press Update on each design you share.
 - `data/cloud.json` holds the key to all this. `pnpm export` leaves it out. If you lose it, run `pnpm cloud` again.
+
+### Comments from guests
+
+Guests can press **Comment** too, on a phone as well. While Unflat is open, it collects what they write once a minute and lists it on the left under **Comments**.
+
+Open one to read it and see the picture it came with, then choose **Approve** or **Not planned**. Claude sees nothing from a guest until you approve it. After that it is a comment like your own, except that you cannot change its words. A guest's reply waits for you in the same way.
+
+You answer with your next **Update**. The Share panel lists every new reply, yours and Claude's, in full. Untick the ones that should stay here. Guests see only their own comments: that you have read one, that it is done or not planned, and the replies you sent.
+
+There are no notifications, for you or for them.
 
 ## Start from a mood board
 
@@ -104,6 +114,8 @@ Your flat, designs, comments, mood boards and the furniture you add by size are 
 pnpm export
 ```
 
+It leaves out guests' comments that you have not approved, and which replies you sent them or held back. Guests' comments that Cloudflare still has are collected again, and the Share panel lists the replies again.
+
 Commit and push that repo afterwards. To use another folder, run `pnpm export <folder>`. Exporting never deletes files from the folder, so remove a deleted design's file yourself.
 
 To load the backup on another computer, clone both repos and run `pnpm load ../unflat-data`. Add `--replace` to overwrite designs that are already there, or to bring back ones you deleted. Then [build the furniture](#build-the-furniture). Load first, because building keeps the shop links and prices that come with the backup. Nothing merges two versions of a design, so change designs on one computer at a time.
@@ -119,10 +131,6 @@ blender --background --factory-startup --python packages/pipeline/build.py
 Without Blender, `pip install bpy` in a Python version that `bpy` supports, then run `python packages/pipeline/build.py`. Add item IDs to build only those.
 
 To add a real piece from its listing, ask Claude Code to use the [model-furniture skill](.claude/skills/model-furniture/SKILL.md).
-
-## Not built yet
-
-- Comments from the people you share a design with
 
 ## Docs
 

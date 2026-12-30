@@ -35,7 +35,7 @@ describe('a pin on a piece', () => {
     expect(now(pinned, designOf())).toEqual({ point: [2500, 1100, 400], room: 'living', gone: true })
   })
 
-  it('tells Claude which item it was about', () => {
+  it('tells Claude which item it was about, and that a guest wrote it but not who', () => {
     const comment = Comment.parse({
       ...pinned,
       id: 'c',
@@ -61,6 +61,11 @@ describe('a pin on a piece', () => {
       itemNow: 'sofa-modular-cream',
     })
     expect(told(designOf())).toMatchObject({ spot: 'sofa', gone: true })
+
+    expect(told(designOf(sofa)).byGuest).toBeUndefined()
+    const guests = describeComment({ ...comment, author: 'guest:Mum' }, designOf(sofa), sampleFlat, items, 'c.webp')
+    expect(guests.byGuest).toBe(true)
+    expect(JSON.stringify(guests)).not.toContain('Mum')
   })
 })
 

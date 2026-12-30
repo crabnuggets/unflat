@@ -10,6 +10,7 @@ import type {
   DesignSummary,
   Flat,
   Item,
+  Message,
   NewComment,
   NewItem,
   Point,
@@ -19,10 +20,11 @@ import type {
 import { shaped } from '../model/shaped.ts'
 import type { SharedCopy } from '../model/snapshot.ts'
 import { standingPlace } from '../model/standing.ts'
-import { api, SaveConflict } from './api.ts'
+import { type OwnComment, threads } from '../model/threads.ts'
+import { api, guestApi, SaveConflict } from './api.ts'
 
 export type View = 'overview' | 'plan' | 'walk'
-export type Selection = { kind: 'spot' | 'room' | 'comment'; id: string } | null
+export type Selection = { kind: 'spot' | 'room' | 'comment' | 'message'; id: string } | null
 /** A pin without its text yet. */
 export type Draft = Omit<NewComment, 'text'>
 
@@ -39,6 +41,8 @@ interface State {
   failure: string
   /** Whether this is the page for guests, who can look but not change anything. */
   guest: boolean
+  /** Who shares this design with the guest. Empty in the owner's preview, where nobody could get a comment. */
+  host: string
   /** As imported. `shaped` gives the one to draw and to measure in. */
   flat: Flat | null
   designs: DesignSummary[]
@@ -64,7 +68,10 @@ interface State {
   adding: { room: string } | { spot: string } | null
   /** Whether the panel for sharing this design is open. */
   sharing: boolean
-  comments: Comment[]
+  /** Guests only have their own. */
+  comments: (Comment | OwnComment)[]
+  /** What guests wrote, on any design, until the owner approves it. */
+  messages: Message[]
   /** Set while adding a comment: until the user clicks where the pin goes, while a picture is taken, then while they write. */
   commenting: 'placing' | 'taking' | Draft | null
   /** Raised to make the camera frame the selection again. */
@@ -81,6 +88,7 @@ export const useStore = create<State>(() => ({
   status: 'loading',
   failure: '',
   guest: false,
+  host: '',
   flat: null,
   designs: [],
   items: new Map(),
@@ -99,6 +107,7 @@ export const useStore = create<State>(() => ({
   adding: null,
   sharing: false,
   comments: [],
+  messages: [],
   commenting: null,
   focus: 0,
   walk: null,
@@ -200,14 +209,14 @@ export async function reload() {
 /** The list of designs, with this one under its current name. */
 const listed = ({ id, name }: Design, designs = get().designs) => designs.map((d) => (d.id === id ? { ...d, name } : d))
 
-/** What the side panel is about, unless that is a spot or a comment this design does not have. */
+/** What the side panel is about, unless that is something this design does not have. */
 function panelIn(design: Design) {
-  const { selection, adding, commenting, comments } = get()
+  const { selection, adding, commenting, comments, messages } = get()
   const lacks = (id: string) => !design.spots.some((s) => s.id === id)
   const elsewhere = design.id !== get().design?.id
   const gone =
-    selection?.kind === 'comment'
-      ? !comments.some((c) => c.id === selection.id && c.design === design.id)
+    selection?.kind === 'comment' || selection?.kind === 'message'
+      ? ![...comments, ...messages].some((c) => c.id === selection.id && c.design === design.id)
       : selection?.kind === 'spot' && lacks(selection.id)
   return {
     selection: gone ? null : selection,
@@ -254,23 +263,43 @@ export async function refresh() {
 
 let commentChanges = 0
 
-/** Takes in the comments and replies that were saved outside this window, such as by Claude. */
+export const mayComment = ({ guest, host }: Pick<State, 'guest' | 'host'>) => !guest || host !== ''
+
+/** Takes in the comments and replies that were saved outside this window, such as by Claude or a guest. */
 export async function refreshComments() {
-  const id = get().design?.id
-  if (!id || picture() !== null) return
+  const { design, guest } = get()
+  const id = design?.id
+  if (!id || picture() !== null || !mayComment(get())) return
   const before = commentChanges
   try {
-    const comments = await api.comments(id)
+    const [comments, messages] = await Promise.all([
+      guest ? guestApi.comments(id).then((own) => threads(id, own)) : api.comments(id),
+      guest ? [] : api.messages(),
+    ])
     // A list from before the user's own change would take that away again for a second.
     if (get().design?.id !== id || commentChanges !== before) return
     if (JSON.stringify(comments) !== JSON.stringify(get().comments)) set({ comments })
+    if (JSON.stringify(messages) !== JSON.stringify(get().messages)) {
+      set({ messages })
+      set(panelIn(get().design!))
+    }
   } catch {
     // The next refresh tries again.
   }
 }
 
+/** Has the server fetch what guests wrote, if sharing is set up. It does that whenever it looks at Cloudflare. */
+export async function collect() {
+  if (document.hidden) return
+  try {
+    await api.sharing()
+  } catch {
+    // Without a connection, the next time may work.
+  }
+}
+
 /** Saves something the user did to the comments. Returns why it could not, or nothing. */
-async function saveComments(save: (design: string) => Promise<Comment[]>) {
+async function saveComments(save: (design: string) => Promise<State['comments']>) {
   const { id } = get().design!
   commentChanges++
   try {
@@ -280,19 +309,40 @@ async function saveComments(save: (design: string) => Promise<Comment[]>) {
     return ''
   } catch (error) {
     // The browser's own message when the server is not there says nothing useful.
-    return error instanceof TypeError ? 'Not saved. Check that Unflat is still running.' : (error as Error).message
+    if (!(error instanceof TypeError)) return (error as Error).message
+    return get().guest ? 'Not sent. Check your internet connection.' : 'Not saved. Check that Unflat is still running.'
   }
 }
 
 /** Saves the comment being written, and shows it. */
 export async function addComment(draft: Draft, text: string) {
-  const failure = await saveComments((design) => api.addComment(design, { ...draft, text }))
+  const comment = { ...draft, text }
+  const failure = await saveComments(async (design) =>
+    get().guest ? threads(design, await guestApi.addComment(design, comment)) : api.addComment(design, comment),
+  )
   const added = get().comments.at(-1)
   if (!failure && added && get().commenting === draft) select({ kind: 'comment', id: added.id })
   return failure
 }
 
 export const changeComment = (id: string, change: CommentChange) => saveComments(() => api.changeComment(id, change))
+
+export const reply = (id: string, text: string) =>
+  saveComments(async (design) =>
+    get().guest ? threads(design, await guestApi.reply(design, id, text)) : api.changeComment(id, { reply: text }),
+  )
+
+/** Makes what a guest wrote a comment or a reply like any other, and opens that. Or rejects it. */
+export async function decide({ id, comment }: Message, approve: boolean) {
+  const failure = await saveComments(async (design) => {
+    const messages = await api.decide(id, approve)
+    const comments = await api.comments(design)
+    set({ messages })
+    return comments
+  })
+  if (!failure) select(approve ? { kind: 'comment', id: comment ?? id } : null)
+  return failure
+}
 
 const settled = (id: string) => get().design?.id === id && get().saving === 'saved' && !get().dragged
 
@@ -453,7 +503,7 @@ export function openSharing() {
 
 /** Waits for a click where the pin goes, or stops waiting. */
 export function placeComment() {
-  if (get().guest) return
+  if (!mayComment(get())) return
   const waiting = typeof get().commenting === 'string'
   select(null)
   if (!waiting) set({ commenting: 'placing' })

@@ -76,6 +76,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   // The app asks for these every second, which a slow computer reaches during a test.
   vi.mocked(api.comments).mockResolvedValue([])
+  vi.mocked(api.messages).mockResolvedValue([])
   vi.stubGlobal(
     'ResizeObserver',
     class {

@@ -1,11 +1,14 @@
 import type { Me } from '../../cloud/worker.ts'
 import { useStore } from '../state/store.ts'
+import { CommentList } from '../ui/comment-list.tsx'
+import { NewCommentPanel, when } from '../ui/comment-panel.tsx'
 import { KeyPlan } from '../ui/key-plan.tsx'
+import { Notice } from '../ui/notice.tsx'
 import { Scene } from '../ui/scene.tsx'
 import { SpotList } from '../ui/spot-list.tsx'
 import { ViewBar } from '../ui/view-bar.tsx'
 import { WalkHud } from '../ui/walk-hud.tsx'
-import { RoomDetails, SpotDetails } from './details.tsx'
+import { CommentDetails, RoomDetails, SpotDetails } from './details.tsx'
 
 /** `me` is null in the owner's preview. */
 export function GuestPage({ me, id }: { me: Me | null; id: string }) {
@@ -45,6 +48,9 @@ function Look({ me, id }: { me: Me | null; id: string }) {
   const design = useStore((s) => s.design)!
   const selection = useStore((s) => s.selection)
   const looking = useStore((s) => s.looking)
+  const commenting = useStore((s) => s.commenting)
+  const draft = typeof commenting === 'string' ? null : commenting
+  const updated = me?.designs.find((d) => d.id === id)?.updatedAt
   return (
     <div className="workspace" data-looking={looking || undefined}>
       <aside className="side" aria-label="Design and rooms">
@@ -53,12 +59,14 @@ function Look({ me, id }: { me: Me | null; id: string }) {
           {design.summary && <p className="quiet">{design.summary}</p>}
         </header>
         <KeyPlan />
+        <CommentList />
         <SpotList />
         {me && (
           <footer className="viewing">
             {me.designs.length > 1 && <Designs me={me} id={id} />}
             <p className="quiet">
-              Shared by {me.owner}. Viewing as {me.name}.
+              Shared by {me.owner}
+              {updated && `, updated ${when(updated)}`}. Viewing as {me.name}.
             </p>
           </footer>
         )}
@@ -66,10 +74,19 @@ function Look({ me, id }: { me: Me | null; id: string }) {
       <Scene>
         <WalkHud />
         <ViewBar />
+        <Notice />
       </Scene>
-      {selection && (
-        <aside className="inspector" aria-label="Selection">
-          {selection.kind === 'spot' ? <SpotDetails id={selection.id} /> : <RoomDetails id={selection.id} />}
+      {(selection || draft) && (
+        <aside className="inspector" aria-label={draft ? 'New comment' : 'Selection'}>
+          {draft ? (
+            <NewCommentPanel draft={draft} />
+          ) : selection?.kind === 'comment' ? (
+            <CommentDetails key={selection.id} id={selection.id} />
+          ) : selection?.kind === 'spot' ? (
+            <SpotDetails id={selection.id} />
+          ) : (
+            <RoomDetails id={selection!.id} />
+          )}
         </aside>
       )}
     </div>
