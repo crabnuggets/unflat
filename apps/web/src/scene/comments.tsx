@@ -63,7 +63,7 @@ async function encoded(canvas: HTMLCanvasElement) {
   const worker = new Worker(new URL('./encode.worker.ts', import.meta.url), { type: 'module' })
   const picture = await new Promise<string>((resolve) => {
     worker.onmessage = ({ data }) => resolve(data)
-    // An update of the guest page can take the worker's file away while the page is open.
+    // An update of the guest page can take the worker's file away while the page is open, and Safari before 16.4 cannot run it.
     worker.onerror = () => resolve(canvas.toDataURL(type, 0.85))
     worker.postMessage({ image, type }, [image])
   })
@@ -103,9 +103,10 @@ export function PlaceComment() {
       invalidate()
       const seen = await taken
       if (orbit) orbit.enabled = true
-      const draft: Draft = { ...pinned, from: toPlace(camera.position), seen, picture: encoded(seen) }
       // The user can cancel while the picture is taken, and place another pin.
-      if (live && useStore.getState().commenting === 'taking') useStore.setState({ commenting: draft })
+      if (!live || useStore.getState().commenting !== 'taking') return
+      const draft: Draft = { ...pinned, from: toPlace(camera.position), seen, picture: encoded(seen) }
+      useStore.setState({ commenting: draft })
     }
 
     let down: PointerEvent | null = null
