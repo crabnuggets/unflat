@@ -108,7 +108,8 @@
 - A guest sees their own comments and the replies on them, never another guest's.
 - Stopping, or removing a guest, first shuts out whoever could still write, then collects, then deletes. If something could not be collected, nothing is deleted.
 - A reply the owner has seen in the Share panel is remembered by a hash of all that is in it, as sent or held back. Update only sends what was on the list, so a reply that Claude writes meanwhile waits for the next one.
-- The Worker sets the time and the ID of a message, and only checks its size and that the picture is a WebP. The computer checks the rest when it collects.
+- The Worker sets the time and the ID of a message, and only checks its size and that the picture is a JPEG. The computer checks the rest when it collects.
+- Guests' pictures are JPEG and the owner's are WebP, because Safari cannot make a WebP. `pictureOf` gives the name of the file.
 - A guest can write 50 messages a day, so that a link in the wrong hands cannot fill the free storage.
 
 Approving holds for the MCP tools, and against instructions hidden in a guest's text. It is not a lock: the local API has no sign-in, so any program on this computer could approve or send, and so could Claude Code through a shell.

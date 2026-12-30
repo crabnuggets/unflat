@@ -112,14 +112,14 @@ it('opens a finished comment again when the user replies, and then no longer let
 it('lets the owner read what a guest wrote and approve it, but not change the words', async () => {
   const { text, picture: _, ...pin } = comment
   const message = { id: 'from-mum', design: sampleDesign.id, guest: 'Mum', at: '2026-01-01T00:00:00.000Z', text, comment: null, pin }
-  storage.addMessage(Message.parse(message), Buffer.from('RIFF\0\0\0\0WEBP'))
+  storage.addMessage(Message.parse(message), Buffer.from('a view'))
   expect((await call('GET', '/api/messages')).body).toMatchObject([{ guest: 'Mum', text: 'Warmer' }])
-  expect(await call('GET', '/unread/from-mum.webp')).toMatchObject({ status: 200, body: 'RIFF\0\0\0\0WEBP' })
-  expect((await call('GET', '/comments/from-mum.webp')).status).toBe(404)
+  expect(await call('GET', '/unread/from-mum.jpg')).toMatchObject({ status: 200, body: 'a view' })
+  expect((await call('GET', '/comments/from-mum.jpg')).status).toBe(404)
 
   expect((await call('POST', '/api/messages/from-mum', { approve: true })).body).toEqual([])
   expect((await call('POST', '/api/messages/from-mum', { approve: false })).status).toBe(409)
-  expect((await call('GET', '/comments/from-mum.webp')).status).toBe(200)
+  expect((await call('GET', '/comments/from-mum.jpg')).status).toBe(200)
   expect((await call('POST', '/api/comments/from-mum', { text: 'Buy a new sofa' })).status).toBe(409)
   expect((await call('POST', '/api/comments/from-mum', { reply: 'Yes' })).status).toBe(200)
 })

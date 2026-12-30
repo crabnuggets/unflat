@@ -227,6 +227,9 @@ export type Reply = Comment['replies'][number]
 /** The name of the guest who wrote a comment, if a guest did. */
 export const guestOf = ({ author }: Pick<Comment, 'author'>) => author.match(/^guest:(.+)$/s)?.[1]
 
+/** The file with a comment's picture. Safari cannot make a WebP, and guests use the browser they have. */
+export const pictureOf = (comment: Pick<Comment, 'id' | 'author'>) => `${comment.id}.${guestOf(comment) ? 'jpg' : 'webp'}`
+
 const Where = Comment.pick({ on: true, room: true, point: true, from: true })
 
 /** What a guest wrote. It is a comment, or a reply on one, only after the owner approves it. */

@@ -4,7 +4,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { applyChanges, Change, Name } from '../src/model/changes.ts'
 import { CEILINGS, DOORS, FINISHES, FLOORS, WALLS } from '../src/model/finishes.ts'
-import { Comment, CommentText, Design, NewItem } from '../src/model/schema.ts'
+import { Comment, CommentText, Design, NewItem, pictureOf } from '../src/model/schema.ts'
 import { dataDir } from './data-dir.ts'
 import { describeComment, describeDesign, describeEdit, describeItem } from './describe.ts'
 import { addNewItem, slug } from './new-item.ts'
@@ -191,7 +191,7 @@ A piece that does not fit is still placed. The reply has each spot that changed 
       const { design, flat } = open(id)
       const items = library()
       const comments = storage.comments(id).filter((c) => all || c.state === 'open')
-      return reply(comments.map((c) => describeComment(c, design, flat, items, join(storage.pictures, `${c.id}.webp`))))
+      return reply(comments.map((c) => describeComment(c, design, flat, items, join(storage.pictures, pictureOf(c)))))
     },
   )
 

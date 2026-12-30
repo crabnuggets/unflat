@@ -38,7 +38,7 @@ export function CommentDetails({ id }: { id: string }) {
   return (
     <>
       <Head title={`Comment ${number}`} comment={comment} />
-      <img className="seen" src={`/comments/${id}.webp`} alt="The view when you wrote this, with a ring around the pin" />
+      <img className="seen" src={`/comments/${id}.jpg`} alt="The view when you wrote this, with a ring around the pin" />
       <Thread comment={comment} author="You" names={{ user: host, claude: `${host}'s AI assistant`, guest: 'You' }} />
       <p className={status === 'done' ? 'fits' : 'quiet'}>{standing(comment, host)}</p>
       {status !== 'sent' && status !== 'rejected' && <Write label="Reply" send="Send" onSend={(text) => reply(id, text)} />}

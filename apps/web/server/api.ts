@@ -105,7 +105,7 @@ async function route(storage: Storage, sharing: Sharing | undefined, method: str
 export function handle(storage: Storage, req: IncomingMessage, res: ServerResponse, sharing?: Sharing): boolean {
   const path = (req.url ?? '/').split('?')[0]!
   const model = path.match(/^\/models\/([a-z0-9-]+\.(?:glb|webp))$/)?.[1]
-  const [, folder, picture] = path.match(/^\/(comments|unread)\/([a-z0-9-]+\.webp)$/) ?? []
+  const [, folder, picture] = path.match(/^\/(comments|unread)\/([a-z0-9-]+\.(?:webp|jpg))$/) ?? []
   if (!model && !picture && !path.startsWith('/api/')) return false
 
   // The floor plan is private. Another website could reach this server by pointing its own name at this

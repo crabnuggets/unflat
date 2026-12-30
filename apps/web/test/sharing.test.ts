@@ -192,7 +192,9 @@ describe('the owner', () => {
 
 describe('a comment from a guest', () => {
   const pin = { on: { kind: 'floor' }, room: 'living', point: [1000, 1000, 0], from: [3000, 3000, 1600] }
-  const said = (text: string, picture = 'RIFF....WEBP of the view') => `${JSON.stringify({ text, comment: null, pin })}\n${picture}`
+  const PICTURE = '\xff\xd8\xff and the view'
+  const said = (text: string, picture = PICTURE) =>
+    Buffer.concat([Buffer.from(`${JSON.stringify({ text, comment: null, pin })}\n`), Buffer.from(picture, 'latin1')])
   const again = (comment: string, text: string) => `${JSON.stringify({ text, comment, pin: null })}\n`
 
   /** Someone who may see the design "one". */
@@ -210,7 +212,7 @@ describe('a comment from a guest', () => {
   }
   const reply = (id: string, by: 'user' | 'claude', text: string) =>
     storage.changeComment(id, (c) => ({ ...c, replies: [...c.replies, { by, text, at: new Date().toISOString() }] }))
-  const pictures = (folder: string) => readdirSync(folder).map((file) => readFileSync(join(folder, file), 'utf8'))
+  const pictures = (folder: string) => readdirSync(folder).map((file) => readFileSync(join(folder, file), 'latin1'))
 
   beforeEach(() => sharing.share('one'))
 
@@ -230,7 +232,7 @@ describe('a comment from a guest', () => {
     storage.decide(message!.id, true)
     expect(storage.messages()).toEqual([])
     expect(storage.comments('one')).toMatchObject([{ id: message!.id, author: 'guest:Mum', number: 1, state: 'open', ...pin }])
-    expect(pictures(storage.pictures)).toEqual(['RIFF....WEBP of the view'])
+    expect(pictures(storage.pictures)).toEqual([PICTURE])
     expect(readdirSync(storage.unread)).toEqual([])
 
     // It is not collected again.
@@ -303,26 +305,31 @@ describe('a comment from a guest', () => {
     storage.decide(id, true)
     await update()
 
-    expect(await (await mum.get(`/comments/${id}.webp`)).text()).toBe('RIFF....WEBP of the view')
-    expect((await dad.get(`/comments/${id}.webp`)).status).toBe(404)
+    const picture = `/comments/${id}.jpg`
+    expect(Buffer.from(await (await mum.get(picture)).arrayBuffer()).toString('latin1')).toBe(PICTURE)
+    expect((await dad.get(picture)).status).toBe(404)
     expect(await dad.own()).toEqual([])
     expect((await dad.write(again(id, 'I disagree'))).status).toBe(409)
-    for (const path of [mum.path, `/comments/${id}.webp`]) expect((await fetch(address + path)).status).toBe(401)
+    for (const path of [mum.path, picture]) expect((await fetch(address + path)).status).toBe(401)
     expect((await mum.write(said('Not me'), 'https://evil.example')).status).toBe(403)
+    // Seeing another design does not keep this one open.
+    await sharing.share('two')
+    await sharing.changeGuest('PUT', `${mum.id}/designs/two`)
     await sharing.changeGuest('DELETE', `${mum.id}/designs/one`)
     expect((await mum.write(said('Still here?'))).status).toBe(404)
+    for (const path of [mum.path, picture]) expect((await mum.get(path)).status).toBe(404)
   })
 
   it('has limits', async () => {
     const mum = await guest('Mum')
     expect((await mum.write(said('No picture', ''))).status).toBe(400)
     expect((await mum.write(said('Not a picture', '<script>'))).status).toBe(400)
-    expect((await mum.write(said('Huge', `RIFF....WEBP${'x'.repeat(1_000_000)}`))).status).toBe(413)
+    expect((await mum.write(said('Huge', PICTURE + 'x'.repeat(1_000_000)))).status).toBe(413)
     for (let i = 0; i < 50; i++) expect((await mum.write(said(`Comment ${i}`))).status).toBe(200)
     expect((await mum.write(said('One more'))).status).toBe(429)
     // What does not look like a comment never gets to the owner.
     const dad = await guest('Dad')
-    expect((await dad.write(`{"text":"","comment":null,"pin":null}\nRIFF....WEBP`)).status).toBe(200)
+    expect((await dad.write(said(''))).status).toBe(200)
     await view()
     expect(storage.messages()).toHaveLength(50)
   })
@@ -332,7 +339,7 @@ describe('a comment from a guest', () => {
     const mum = await guest('Mum')
     const dad = await guest('Dad')
     await mum.write(said('From Mum'))
-    const picture = (await files()).find((name) => /^.{36}\.webp$/.test(name))!
+    const picture = (await files()).find((name) => /^.{36}\.jpg$/.test(name))!
     const stored = await (await worker.getKVNamespace('FILES')).get(picture, 'arrayBuffer')
     await (await worker.getKVNamespace('FILES')).delete(picture)
     await expect(sharing.changeGuest('DELETE', mum.id)).rejects.toThrow('nothing is deleted yet')

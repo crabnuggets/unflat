@@ -233,7 +233,7 @@ export class Sharing {
       for (let name = missing.pop(); name; name = missing.pop()) await this.cloud('PUT', `files/${name}`, files.get(name))
     }
     await Promise.all(Array.from({ length: UPLOADS_AT_ONCE }, upload))
-    const cleared = new Map([...this.storage.cleared(), ...send.map((key) => [key, true] as const)])
+    const cleared = new Map([...send.map((key) => [key, true] as const), ...this.storage.cleared()])
     const answers = this.answers(now.messages, id, cleared).map(({ id, answer }) => ({ id, answer }))
     const about: About = { name: copy.design.name, version, build, files: [...files.keys()], answers }
     return this.cloud('PUT', `shares/${id}`, `${JSON.stringify(about)}\n${text}`)

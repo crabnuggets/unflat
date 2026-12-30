@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { pinOf } from '../model/comments.ts'
 import { doorName, type Items } from '../model/layout.ts'
-import { type Comment, type Design, type Flat, guestOf, type Reply } from '../model/schema.ts'
+import { type Comment, type Design, type Flat, guestOf, pictureOf, type Reply } from '../model/schema.ts'
 import { addComment, changeComment, decide, type Draft, reply, select, useStore } from '../state/store.ts'
 import { useFlat } from '../state/use-shown.ts'
 
@@ -144,7 +144,9 @@ export function MessagePanel({ id }: { id: string }) {
   const on = useStore((s) => s.comments.find((c) => c.id === message?.comment))
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
-  if (!message) return null
+  // The comment that a reply is on can take a moment to arrive.
+  const where = on ?? message?.pin
+  if (!message || !where) return null
   const { guest, text, at, pin } = message
   const choose = async (approve: boolean) => {
     setBusy(true)
@@ -153,10 +155,10 @@ export function MessagePanel({ id }: { id: string }) {
   }
   return (
     <>
-      <Head title={on ? `${guest} replied` : `${guest} commented`} comment={(on ?? pin)!} />
+      <Head title={on ? `${guest} replied` : `${guest} commented`} comment={where} />
       {pin && (
-        <a href={`/unread/${id}.webp`} target="_blank" rel="noreferrer" title="Open the picture at full size">
-          <img className="seen" src={`/unread/${id}.webp`} alt={`What ${guest} saw, with a ring around the pin`} />
+        <a href={`/unread/${id}.jpg`} target="_blank" rel="noreferrer" title="Open the picture at full size">
+          <img className="seen" src={`/unread/${id}.jpg`} alt={`What ${guest} saw, with a ring around the pin`} />
         </a>
       )}
       {on && <Thread comment={on} author={guest} names={{ user: 'You', claude: 'Claude', guest }} />}
@@ -201,7 +203,7 @@ export function CommentPanel({ id }: { id: string }) {
   return (
     <>
       <Head title={`Comment ${number}`} comment={comment} />
-      <img className="seen" src={`/comments/${id}.webp`} alt="The view when this was written, with a ring around the pin" />
+      <img className="seen" src={`/comments/${pictureOf(comment)}`} alt="The view when this was written, with a ring around the pin" />
       {editing && replies.length === 0 ? (
         <Write
           label="Your comment"

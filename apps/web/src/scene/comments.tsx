@@ -56,7 +56,7 @@ async function ringed(picture: string, at: Vector3) {
     context.strokeStyle = color
     context.stroke()
   }
-  return canvas.toDataURL('image/webp', 0.85)
+  return canvas.toDataURL(useStore.getState().guest ? 'image/jpeg' : 'image/webp', 0.85)
 }
 
 /** Puts a pin on what is clicked while the user is placing a comment, or on what the crosshair is on. */

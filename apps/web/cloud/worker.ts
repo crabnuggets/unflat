@@ -115,7 +115,7 @@ const COOKIE_AGE = 400 * 24 * 60 * 60
 const MESSAGES_A_DAY = 50
 const MAX_TEXT = 20_000
 const MAX_PICTURE = 1_000_000
-const TYPES = { glb: 'model/gltf-binary', webp: 'image/webp' }
+const TYPES = { glb: 'model/gltf-binary', webp: 'image/webp', jpg: 'image/jpeg' }
 
 class Refused extends Error {
   readonly status: number
@@ -213,12 +213,14 @@ async function stored(name: string | null, env: Env) {
 async function written(token: string, id: string, env: Env) {
   const { results } = await env.DB.prepare(
     `SELECT messages.id, comment, body, at, answer FROM guests JOIN access ON access.guest = guests.id JOIN shares USING (design)
-     JOIN messages ON messages.guest = guests.id AND messages.design = shares.design
+     LEFT JOIN messages ON messages.guest = guests.id AND messages.design = shares.design
      WHERE token = ? AND shares.id = ? ORDER BY at`,
   )
     .bind(token, id)
     .all<OwnMessage>()
-  return json(results)
+  // Someone who may look but wrote nothing gets one empty row.
+  if (results.length === 0) throw notShared(env)
+  return json(results.filter((message) => message.id))
 }
 
 /** Keeps a comment, or a reply on one of the guest's own. The first line has the text, and the rest is the picture of a comment. */
@@ -229,31 +231,30 @@ async function write(token: string, id: string, request: Request, env: Env) {
   if (end > MAX_TEXT || picture.length > MAX_PICTURE) throw new Refused(413, 'That is too large to send.')
   const body = new TextDecoder().decode(sent.subarray(0, end))
   const { comment } = JSON.parse(body) as { comment: string | null }
-  const letters = (from: number) => new TextDecoder().decode(picture.subarray(from, from + 4))
-  const webp = letters(0) === 'RIFF' && letters(8) === 'WEBP'
-  if (comment ? picture.length > 0 : !webp) throw new Refused(400, 'A comment comes with a picture, and a reply without')
+  const jpeg = [0xff, 0xd8, 0xff].every((byte, i) => picture[i] === byte)
+  if (comment ? picture.length > 0 : !jpeg) throw new Refused(400, 'A comment comes with a picture, and a reply without')
 
   const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   const guest = await env.DB.prepare(
-    `SELECT guests.id, design, (SELECT COUNT(*) FROM messages WHERE guest = guests.id AND at > ?) AS lately,
+    `SELECT design, (SELECT COUNT(*) FROM messages WHERE guest = guests.id AND at > ?) AS lately,
        EXISTS (SELECT 1 FROM messages WHERE id = ? AND guest = guests.id AND design = access.design AND answer IS NOT NULL) AS answered
      FROM guests JOIN access ON access.guest = guests.id JOIN shares USING (design) WHERE token = ? AND shares.id = ?`,
   )
     .bind(yesterday, comment, token, id)
-    .first<{ id: string; design: string; lately: number; answered: number }>()
+    .first<{ design: string; lately: number; answered: number }>()
   if (!guest) throw notShared(env)
   if (comment && !guest.answered) throw new Refused(409, `${env.OWNER} has not answered this comment yet.`)
   if (guest.lately >= MESSAGES_A_DAY) throw new Refused(429, `That is a lot for one day. ${env.OWNER} can read these first.`)
 
   const message = crypto.randomUUID()
-  const file = `${message}.webp`
+  const file = `${message}.jpg`
   if (!comment) await env.FILES.put(file, picture)
   const kept = await env.DB.batch([
-    // Asks again who may write here, because the owner can stop sharing while the picture is stored.
+    // Asks again who may write here, because the owner can shut them out while the picture is stored.
     env.DB.prepare(
-      `INSERT INTO messages (id, guest, design, comment, body, at) SELECT ?, guest, design, ?, ?, ? FROM access
-       WHERE guest = ? AND design = ?`,
-    ).bind(message, comment, body, now(), guest.id, guest.design),
+      `INSERT INTO messages (id, guest, design, comment, body, at)
+       SELECT ?, guest, design, ?, ?, ? FROM guests JOIN access ON access.guest = guests.id WHERE token = ? AND design = ?`,
+    ).bind(message, comment, body, now(), token, guest.design),
     ...(comment ? [] : [env.DB.prepare('INSERT INTO files (name) VALUES (?)').bind(file)]),
   ])
   if (kept[0]!.meta.changes === 0) throw notShared(env)
@@ -262,10 +263,13 @@ async function write(token: string, id: string, request: Request, env: Env) {
 
 /** The picture of a guest's own comment. */
 async function view(token: string, id: string, env: Env) {
-  const own = await env.DB.prepare('SELECT 1 FROM guests JOIN messages ON guest = guests.id WHERE token = ? AND messages.id = ?')
+  const own = await env.DB.prepare(
+    `SELECT 1 FROM guests JOIN access ON access.guest = guests.id
+     JOIN messages ON messages.guest = guests.id AND messages.design = access.design WHERE token = ? AND messages.id = ?`,
+  )
     .bind(token, id)
     .first()
-  return stored(own && `${id}.webp`, env)
+  return stored(own && `${id}.jpg`, env)
 }
 
 // For the owner's computer
@@ -291,7 +295,7 @@ async function state(env: Env) {
 /** Deletes the models that no shared design has any more, and the pictures of comments that are gone. */
 async function tidy(env: Env) {
   const { results } = await env.DB.prepare(
-    `DELETE FROM files WHERE name NOT IN (SELECT file FROM uses UNION ALL SELECT id || '.webp' FROM messages) RETURNING name`,
+    `DELETE FROM files WHERE name NOT IN (SELECT file FROM uses UNION ALL SELECT id || '.jpg' FROM messages) RETURNING name`,
   ).all<{ name: string }>()
   await Promise.all(results.map(({ name }) => env.FILES.delete(name)))
 }
@@ -336,7 +340,7 @@ async function own(method: string, path: string, request: Request, env: Env): Pr
     await env.FILES.put(id, await request.arrayBuffer())
     await DB.prepare('INSERT OR IGNORE INTO files (name) VALUES (?)').bind(id).run()
     return json({})
-  } else if (at === 'GET pictures') return stored(`${id}.webp`, env)
+  } else if (at === 'GET pictures') return stored(`${id}.jpg`, env)
   else if (at === 'PUT shares') await share(id, request, env)
   // Shuts everyone out, so that nothing more comes in while the last messages are collected.
   else if (at === 'DELETE shares/access') await DB.prepare('DELETE FROM access WHERE design = ?').bind(id).run()
@@ -376,7 +380,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
   if (method !== 'GET') throw new Refused(404, 'There is nothing here')
   if (pathname === '/api/me') return me(token, env)
   if (id) return what === 'copy' ? copy(token, id, request, env) : written(token, id, env)
-  const comment = pathname.match(/^\/comments\/([0-9a-f-]+)\.webp$/)?.[1]
+  const comment = pathname.match(/^\/comments\/([0-9a-f-]+)\.jpg$/)?.[1]
   if (comment) return view(token, comment, env)
   const name = pathname.match(/^\/models\/([0-9a-f]{64}\.(?:glb|webp))$/)?.[1]
   if (name) return model(token, name, env)

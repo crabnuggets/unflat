@@ -199,7 +199,7 @@ export class Storage {
   addMessage(message: Message, picture: Uint8Array | null) {
     this.atOnce(() => {
       if (!this.lacksMessage(message)) return
-      if (picture) writeFileSync(join(this.unread, `${message.id}.webp`), picture)
+      if (picture) writeFileSync(join(this.unread, `${message.id}.jpg`), picture)
       this.db
         .prepare('INSERT INTO messages (id, design, data) VALUES (?, ?, ?)')
         .run(message.id, message.design, JSON.stringify(Message.parse(message)))
@@ -222,8 +222,8 @@ export class Storage {
         this.db.prepare('DELETE FROM messages WHERE id = ?').run(id)
       } else this.db.prepare('UPDATE messages SET rejected = 1 WHERE id = ?').run(id)
 
-      const picture = join(this.unread, `${id}.webp`)
-      if (pin && approve) renameSync(picture, join(this.pictures, `${id}.webp`))
+      const picture = join(this.unread, `${id}.jpg`)
+      if (pin && approve) renameSync(picture, join(this.pictures, `${id}.jpg`))
       else if (pin) rmSync(picture, { force: true })
     })
   }
@@ -238,8 +238,9 @@ export class Storage {
     return new Map(rows.map((row) => [row.reply as string, row.sent === 1]))
   }
 
+  /** What was chosen for a reply first stays, also if another window still shows it. */
   clear(replies: string[], sent: boolean) {
-    const add = this.db.prepare('INSERT OR REPLACE INTO cleared (reply, sent) VALUES (?, ?)')
+    const add = this.db.prepare('INSERT OR IGNORE INTO cleared (reply, sent) VALUES (?, ?)')
     for (const reply of replies) add.run(reply, sent ? 1 : 0)
   }
 

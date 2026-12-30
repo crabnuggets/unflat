@@ -1,8 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { boxModel } from '../src/model/box-model.ts'
 import { misplaced } from '../src/model/fittings.ts'
-import { Comment, Design, Flat, Item } from '../src/model/schema.ts'
+import { Comment, Design, Flat, Item, pictureOf } from '../src/model/schema.ts'
 import { Conflict, type Storage } from './storage.ts'
 
 /** In the order they load: a design needs its flat, and a comment its design. */
@@ -49,8 +49,10 @@ export function loadData(storage: Storage, dir: string, path: string, replace: b
   if (taken) throw new Conflict(`Design ${taken.id} is already here, or was deleted here. Use --replace to overwrite it.`)
   const done = things.map((thing) => save(storage, thing, replace))
   for (const [i, file] of files.entries()) {
-    const picture = file.replace(/json$/, 'webp')
-    if ('replies' in things[i]! && existsSync(picture)) cpSync(picture, join(storage.pictures, basename(picture)))
+    const thing = things[i]!
+    if (!('replies' in thing)) continue
+    const picture = join(dirname(file), pictureOf(thing))
+    if (existsSync(picture)) cpSync(picture, join(storage.pictures, pictureOf(thing)))
   }
   // Pictures already here are kept.
   if (existsSync(join(path, MOOD_BOARDS))) cpSync(join(path, MOOD_BOARDS), join(dir, MOOD_BOARDS), { recursive: true, force: false })
