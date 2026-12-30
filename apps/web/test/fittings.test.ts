@@ -68,6 +68,29 @@ describe('loading fittings', () => {
   })
 })
 
+describe('the plate of a double socket', () => {
+  it('shows 1 mm of dark edge where it meets the wall, and has its holes and switches in front', () => {
+    const f = sampleFlat.fittings.find((f) => f.id === 'tv-sockets')!
+    const mm = (metres: number) => Math.round(metres * 10_000) / 10
+    // Its wall runs down the plan, with this face at x = 6000. Each corner is given by how far it is out of the wall, and across and up from the middle.
+    const parts = trims({ ...sampleFlat, rooms: [], openings: [], fittings: [f] }, sampleDesign).map(({ finish, corners }) => ({
+      finish,
+      corners: corners.map(([x, y, z]) => [6000 - mm(x), Math.abs(mm(z) - f.at), Math.abs(mm(y) - f.height)] as const),
+    }))
+    const of = (finish: string) => parts.filter((p) => p.finish === finish).map((p) => p.corners)
+    const fronts = (finish: string) =>
+      of(finish).flatMap((c) => (c.every(([out]) => out === c[0]![0]) ? [Number(c[0]![0].toFixed(1))] : []))
+    expect(fronts('plastic-dark')).toEqual([1, ...Array(8).fill(9.3)])
+    expect(fronts('lacquer-white')).toEqual([9, 12, 12])
+    const white = of('lacquer-white').flat()
+    expect([1, 2].map((i) => Math.max(...white.map((c) => c[i]!)))).toEqual([73, 43])
+    const atWall = of('plastic-dark')
+      .flat()
+      .filter(([out]) => out === 0)
+    expect(new Set(atWall.map(([, across, up]) => `${across} ${up}`))).toEqual(new Set(['74 44']))
+  })
+})
+
 describe('a fitting on a wall that a design curves', () => {
   const flat = withFittings(
     curveFlat,
