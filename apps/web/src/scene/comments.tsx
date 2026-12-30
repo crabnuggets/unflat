@@ -53,7 +53,22 @@ function ringed(source: HTMLCanvasElement, at: Vector3) {
     context.strokeStyle = color
     context.stroke()
   }
-  return canvas.toDataURL(useStore.getState().guest ? 'image/jpeg' : 'image/webp', 0.85)
+  return canvas
+}
+
+/** The picture as a data URL. It takes up to a second, but the page goes on meanwhile. */
+async function encoded(canvas: HTMLCanvasElement) {
+  const type = useStore.getState().guest ? 'image/jpeg' : 'image/webp'
+  const image = await createImageBitmap(canvas)
+  const worker = new Worker(new URL('./encode.worker.ts', import.meta.url), { type: 'module' })
+  const picture = await new Promise<string>((resolve) => {
+    worker.onmessage = ({ data }) => resolve(data)
+    // An update of the guest page can take the worker's file away while the page is open.
+    worker.onerror = () => resolve(canvas.toDataURL(type, 0.85))
+    worker.postMessage({ image, type }, [image])
+  })
+  worker.terminate()
+  return picture
 }
 
 /** Puts a pin on what is clicked while the user is placing a comment, or on what the crosshair is on. */
@@ -86,9 +101,9 @@ export function PlaceComment() {
       if (orbit) orbit.enabled = false
       const taken = captureNow((source) => ringed(source, toScene(pinned.point).project(camera)))
       invalidate()
-      const picture = await taken
+      const seen = await taken
       if (orbit) orbit.enabled = true
-      const draft: Draft = { ...pinned, from: toPlace(camera.position), picture }
+      const draft: Draft = { ...pinned, from: toPlace(camera.position), seen, picture: encoded(seen) }
       // The user can cancel while the picture is taken, and place another pin.
       if (live && useStore.getState().commenting === 'taking') useStore.setState({ commenting: draft })
     }

@@ -93,7 +93,14 @@ export function NewCommentPanel({ draft }: { draft: Draft }) {
   return (
     <>
       <Head title="New comment" comment={draft} />
-      <img className="seen" src={draft.picture} alt="The view, with a ring around the pin" />
+      <canvas
+        className="seen"
+        role="img"
+        aria-label="The view, with a ring around the pin"
+        width={draft.seen.width}
+        height={draft.seen.height}
+        ref={(canvas) => canvas?.getContext('2d')!.drawImage(draft.seen, 0, 0)}
+      />
       <Write label="What would you like to change?" send={host ? 'Send' : 'Add comment'} focus onSend={(text) => addComment(draft, text)} />
       <p className="hint">
         {host

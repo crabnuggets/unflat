@@ -25,8 +25,8 @@ import { api, guestApi, SaveConflict } from './api.ts'
 
 export type View = 'overview' | 'plan' | 'walk'
 export type Selection = { kind: 'spot' | 'room' | 'comment' | 'message'; id: string } | null
-/** A pin without its text yet. */
-export type Draft = Omit<NewComment, 'text'>
+/** A pin without its text yet. The user can start writing while the picture is still being encoded. */
+export type Draft = Omit<NewComment, 'text' | 'picture'> & { seen: HTMLCanvasElement; picture: Promise<string> }
 
 export interface Comparison {
   /** The design in the picture. */
@@ -316,10 +316,11 @@ async function saveComments(save: (design: string) => Promise<State['comments']>
 
 /** Saves the comment being written, and shows it. */
 export async function addComment(draft: Draft, text: string) {
-  const comment = { ...draft, text }
-  const failure = await saveComments(async (design) =>
-    get().guest ? threads(design, await guestApi.addComment(design, comment)) : api.addComment(design, comment),
-  )
+  const { seen: _, picture, ...pin } = draft
+  const failure = await saveComments(async (design) => {
+    const comment = { ...pin, picture: await picture, text }
+    return get().guest ? threads(design, await guestApi.addComment(design, comment)) : api.addComment(design, comment)
+  })
   const added = get().comments.at(-1)
   if (!failure && added && get().commenting === draft) select({ kind: 'comment', id: added.id })
   return failure
