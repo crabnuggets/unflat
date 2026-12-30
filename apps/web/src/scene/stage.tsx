@@ -1,5 +1,6 @@
 import { type AnyNode, type AnyNodeId, emitter, type NodeEvent, sceneRegistry, useLiveNodeOverrides, useScene } from '@pascal-app/core'
 import {
+  hasMaterialsForGroups,
   LiveWalkthroughController,
   resolveMaterialRef,
   SceneEnvironment,
@@ -90,6 +91,7 @@ export function Stage({ onReady }: { onReady: () => void }) {
   return (
     <Viewer selectionManager="custom" daylight={daylight} onSceneReadyChange={(ready) => ready && onReady()}>
       {view === 'walk' ? <Walk flat={flat} design={design} /> : <Orbit flat={flat} view={view} />}
+      <WallRepair />
       <Reveals flat={flat} design={design} />
       <SceneEnvironment />
       {view === 'plan' && <PlanWalls flat={flat} />}
@@ -106,6 +108,21 @@ export function Stage({ onReady }: { onReady: () => void }) {
       <Camera />
     </Viewer>
   )
+}
+
+/**
+ * Pascal can leave a wall without some of its materials, and its daylight throws when it casts a ray
+ * at one. Pascal gives them back when it rebuilds the wall, and daylight waits for that. So this has
+ * to run before daylight does, which is at 0.
+ */
+function WallRepair() {
+  useFrame(() => {
+    for (const id of sceneRegistry.byType.wall ?? []) {
+      const wall = sceneRegistry.nodes.get(id)
+      if (wall && !hasMaterialsForGroups(wall)) useScene.getState().markDirty(id as AnyNodeId)
+    }
+  }, -1)
+  return null
 }
 
 /**
