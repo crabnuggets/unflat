@@ -1187,6 +1187,7 @@ h3 {
 
 .walk-target {
   top: calc(50% + 34px);
+  max-width: calc(100% - var(--covered) - 24px);
   font-size: 0.9rem;
 }
 

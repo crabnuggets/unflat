@@ -301,7 +301,8 @@ function Orbit({ flat, view }: { flat: Flat; view: View }) {
       screenSpacePanning={plan}
       maxPolarAngle={1.45}
       minDistance={1.2}
-      maxDistance={40}
+      // Far enough to frame a flat in the narrow part that the side panel leaves of a tall window.
+      maxDistance={120}
       onStart={() => {
         flight.current = null
         turned.current = false
