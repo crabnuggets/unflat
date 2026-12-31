@@ -53,6 +53,8 @@ interface State {
   future: Design[]
   saving: 'saved' | 'waiting' | 'saving' | 'failed' | 'conflict'
   view: View
+  /** The view in the picture on screen, which follows `view` once it can be drawn. Null until the first picture. */
+  drawn: View | null
   selection: Selection
   /** An option being tried in the selected spot while the pointer is over it. */
   trying: string | null
@@ -98,6 +100,7 @@ export const useStore = create<State>(() => ({
   future: [],
   saving: 'saved',
   view: 'overview',
+  drawn: null,
   selection: null,
   trying: null,
   dragged: null,

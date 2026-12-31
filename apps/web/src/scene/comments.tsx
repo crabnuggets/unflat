@@ -151,6 +151,7 @@ export function Pins() {
   const items = useStore((s) => s.items)
   const walking = useStore((s) => s.view === 'walk')
   const comparing = useStore((s) => s.comparison !== null)
+  const drawn = useStore((s) => s.drawn === s.view)
   const design = useShown()!
   const flat = useFlat()
   const [here, setHere] = useState<string | null>(null)
@@ -163,7 +164,7 @@ export function Pins() {
   })
 
   const pins = useMemo(() => comments.map((c) => ({ ...c, now: pinOf(c, flat, design, items) })), [comments, flat, design, items])
-  if (comparing) return null
+  if (comparing || !drawn) return null
   const chosen = selection?.kind === 'comment' ? selection.id : null
   return (
     <>
