@@ -6,6 +6,7 @@ import { DefaultLoadingManager } from 'three'
 import { useStore } from '../state/store.ts'
 import { capturing, viewOf } from './capture.tsx'
 import { buildInBackground, building } from './programs.ts'
+import { sendDecoded } from './surface-maps.ts'
 
 /** Seconds after a change until Pascal's light has faded to its new level, the rooms are lit again and edges are smooth. */
 const SETTLED = 3
@@ -92,13 +93,13 @@ export function DrawOnChange({ built }: { built: boolean }) {
   }, [gl, get, software])
 
   /** Whether everything in the first picture is there. Before that, the browser would build programs that no picture needs. */
-  const arrived = (delta: number) => {
+  const arrived = (delta: number, decoded: boolean) => {
     const now = first.current
     if (!built) return false
     now.since ||= performance.now()
     let parts = 0
     scene.traverseVisible(() => parts++)
-    now.quiet = parts === now.parts && materialTextureLoadState().pending === 0 ? now.quiet + Math.min(delta, 0.05) : 0
+    now.quiet = parts === now.parts && materialTextureLoadState().pending === 0 && decoded ? now.quiet + Math.min(delta, 0.05) : 0
     now.parts = parts
     return now.quiet >= MERGED || performance.now() - now.since > PATIENCE * 1000
   }
@@ -107,7 +108,9 @@ export function DrawOnChange({ built }: { built: boolean }) {
   useFrame((root, delta) => {
     const now = state.current
     now.calls = gl.info.render.calls
-    if (!first.current.arrived && arrived(delta)) {
+    // Also after the first picture, to drop what came too late for it.
+    const decoded = sendDecoded(gl, last.current !== null && useStore.getState().drawn === null)
+    if (!first.current.arrived && arrived(delta, decoded)) {
       first.current.arrived = true
       now.changed = true
     }

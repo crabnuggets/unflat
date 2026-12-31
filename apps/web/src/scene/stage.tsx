@@ -24,7 +24,7 @@ import {
   Vector2,
   Vector3,
 } from 'three'
-import { finishOf } from '../model/finishes.ts'
+import { FINISHES, finishOf } from '../model/finishes.ts'
 import { coveRadius, coveSurface } from '../model/cove.ts'
 import { bounds, metres } from '../model/geometry.ts'
 import { baseHeight, footprint, itemOf, place, settle, standingOn } from '../model/layout.ts'
@@ -44,6 +44,7 @@ import { PlanWalls } from './plan-walls.tsx'
 import { building } from './programs.ts'
 import { reveals, triangles } from './reveals.ts'
 import { Still } from './still/still.tsx'
+import { addSurfaceMaps } from './surface-maps.ts'
 import { syncScene } from './sync.ts'
 import { Tape } from './tape.tsx'
 import { trims } from './trim.ts'
@@ -101,6 +102,13 @@ export function Stage() {
     // A browser without any 3D gets a message from Pascal instead of the flat, so nothing else has to be drawn.
     if (now && !document.querySelector('.stage canvas')) useStore.setState({ drawn: view })
   }
+
+  // The first picture only has the finishes of the design. The rest load after it, for when one is tried. Guests cannot.
+  const guest = useStore((s) => s.guest)
+  const drawn = useStore((s) => s.drawn !== null)
+  useEffect(() => {
+    if (drawn && !guest) addSurfaceMaps(FINISHES)
+  }, [drawn, guest])
 
   return (
     <Viewer selectionManager="custom" daylight={daylight} disablePostFx={software} onSceneReadyChange={ready}>
@@ -462,8 +470,10 @@ function Cove({ flat, room, radius, finish }: { flat: Flat; room: Room; radius: 
 }
 
 /** The material that Pascal draws a finish with. */
-function paintOf(finish: string) {
-  const own = material(finishOf(finish) ?? finishOf('wall-white')!)
+function paintOf(name: string) {
+  const finish = finishOf(name) ?? finishOf('wall-white')!
+  addSurfaceMaps([finish])
+  const own = material(finish)
   return resolveMaterialRef(`scene:${own.id}`, { [own.id]: own }, 'rendered') as Material
 }
 

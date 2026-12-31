@@ -37,7 +37,7 @@ export const sceneMaterials = Object.fromEntries(FINISHES.flatMap(plainAndLit).m
 >
 
 /** The finishes that a design has in a colour of its own. */
-export function recolouredFinishes(design: Design): Finish[] {
+function recolouredFinishes(design: Design): Finish[] {
   const used = [
     design.doors,
     ...Object.values(design.rooms).flatMap((room) => Object.values(room)),
