@@ -41,6 +41,7 @@ import { DrawOnChange } from './draw-on-change.tsx'
 import { youAreHere } from './marker.ts'
 import { FloorAbove, Outside } from './outside.tsx'
 import { PlanWalls } from './plan-walls.tsx'
+import { building } from './programs.ts'
 import { reveals, triangles } from './reveals.ts'
 import { Still } from './still/still.tsx'
 import { syncScene } from './sync.ts'
@@ -49,7 +50,7 @@ import { trims } from './trim.ts'
 
 type Controls = ComponentRef<typeof OrbitControls>
 
-export function Stage({ onReady }: { onReady: () => void }) {
+export function Stage() {
   const view = useStore((s) => s.view)
   const flat = useFlat()
   const software = useViewer((s) => s.softwareRenderer)
@@ -94,10 +95,17 @@ export function Stage({ onReady }: { onReady: () => void }) {
   // Pascal remembers this between visits, so it is set both ways.
   useEffect(() => useViewer.getState().setShadows(!software), [software])
 
+  const [built, setBuilt] = useState(false)
+  const ready = (now: boolean) => {
+    setBuilt(now)
+    // A browser without any 3D gets a message from Pascal instead of the flat, so nothing else has to be drawn.
+    if (now && !document.querySelector('.stage canvas')) useStore.setState({ drawn: view })
+  }
+
   return (
-    <Viewer selectionManager="custom" daylight={daylight} disablePostFx={software} onSceneReadyChange={(ready) => ready && onReady()}>
+    <Viewer selectionManager="custom" daylight={daylight} disablePostFx={software} onSceneReadyChange={ready}>
       {view === 'walk' ? <Walk flat={flat} design={design} /> : <Orbit flat={flat} view={view} />}
-      <DrawOnChange />
+      <DrawOnChange built={built} />
       <WallRepair />
       <Reveals flat={flat} design={design} />
       <SceneEnvironment />
@@ -255,9 +263,9 @@ function Orbit({ flat, view }: { flat: Flat; view: View }) {
   useFrame((_, delta) => {
     const f = flight.current
     // The controls are off while a piece is held. The view must not move under it, so it goes on after the drop.
-    if (!f || !controls.current?.enabled) return
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    f.t = still ? 1 : Math.min(1, f.t + Math.min(delta, 0.05) / 0.7)
+    // It also waits for a new picture, or the pins would move over the last one.
+    if (!f || !controls.current?.enabled || building()) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) f.t = 1
     const e = 1 - (1 - f.t) ** 3
     camera.position.lerpVectors(f.from, f.to, e)
     controls.current.target.lerpVectors(f.aim, f.aimTo, e)
@@ -265,6 +273,7 @@ function Orbit({ flat, view }: { flat: Flat; view: View }) {
     camera.updateProjectionMatrix()
     controls.current.update()
     if (f.t === 1) flight.current = null
+    f.t = Math.min(1, f.t + Math.min(delta, 0.05) / 0.7)
     invalidate()
   })
 

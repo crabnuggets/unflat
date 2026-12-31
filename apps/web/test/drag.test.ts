@@ -41,6 +41,7 @@ const noGpu = ({ canvas }: { canvas: HTMLCanvasElement }) => ({
   render() {},
   setSize() {},
   setPixelRatio() {},
+  info: { render: { calls: 0 } },
   shadowMap: {},
   xr: { addEventListener() {}, removeEventListener() {} },
 })

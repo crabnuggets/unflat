@@ -1,8 +1,9 @@
 import { type RootState, useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
+import { complete } from './programs.ts'
 
 let wanted: { after: number; take: (canvas: HTMLCanvasElement) => void }[] = []
-/** Frames since the view last moved. */
+/** Frames since the view last moved or was not complete. */
 let still = 0
 
 /** Pascal smooths edges over several frames, so a picture is better a few frames after the view moved. */
@@ -37,7 +38,7 @@ export function Camera() {
   const last = useRef('')
   useFrame((state) => {
     const view = viewOf(state)
-    still = view === last.current ? still + 1 : 0
+    still = view === last.current && complete() ? still + 1 : 0
     last.current = view
     const ready = wanted.filter((w) => still >= w.after)
     wanted = wanted.filter((w) => still < w.after)

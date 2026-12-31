@@ -7,6 +7,7 @@ import type { Design, Flat } from '../../model/schema.ts'
 import { useStore } from '../../state/store.ts'
 import { spotNodeId } from '../build-scene.ts'
 import { capturing } from '../capture.tsx'
+import { complete } from '../programs.ts'
 import { type Seen, shaped, visible } from './geometry.ts'
 import { modelOf } from './model.ts'
 import { skyAt } from './sky.ts'
@@ -103,7 +104,8 @@ export function Still({ flat, design, minutes }: { flat: Flat; design: Design; m
       s.release = null
     }
     // A comparison is a photo of Pascal's canvas, which must be drawing, held against the same kind of picture.
-    if (view !== s.view || useStore.getState().comparison || capturing()) {
+    // Until Pascal's own picture is complete, it must be drawing too.
+    if (view !== s.view || useStore.getState().comparison || capturing() || !complete()) {
       s.view = view
       s.since = time
       s.tracer.runs = 0

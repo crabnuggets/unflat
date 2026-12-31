@@ -204,6 +204,21 @@ h3 {
   touch-action: none;
 }
 
+/* The last whole picture, over the view while the browser prepares the next one. It stays in the middle, as the view does when a panel makes it narrower. */
+.last-picture {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--surround);
+  pointer-events: none;
+}
+.last-picture canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+
 .blank {
   display: grid;
   gap: 0.8rem;
@@ -219,6 +234,18 @@ h3 {
   place-items: center;
   background: var(--surround);
   color: var(--quiet);
+}
+
+/* Over the last picture, which shows through. Another view is usually there at once, and then this would only flash. */
+.loading.late {
+  background: rgb(230 233 232 / 0.7);
+  color: var(--ink);
+  animation: appear 0.2s 0.7s both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Drawn over the view */
