@@ -92,7 +92,7 @@ beforeEach(() => {
   )
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(LEFT, 0, WIDTH, HEIGHT))
   // This browser does not pass a variable on to what is inside, so the canvas gets it itself.
-  document.head.innerHTML = `<style>canvas { --covered: ${PANEL}px }</style>`
+  document.head.innerHTML = `<style>canvas { --covered: 0px } .workspace:has(> .inspector) canvas { --covered: ${PANEL}px }</style>`
 })
 afterEach(async () => {
   await act(async () => root.unmount())
@@ -148,8 +148,9 @@ it.each([
 ])('lands a piece where it is dropped when no panel was open: %s', async (_, ms) => {
   await open('plan')
   await drag('chair-2', [4300, 1800], ms, () => {
-    // The distances around it show meanwhile. Only the panel waits.
+    // The distances around it show meanwhile. Only the panel waits, as it could cover the piece.
     expect(document.querySelectorAll('.dimension').length).toBeGreaterThan(0)
+    expect(document.querySelector('.inspector')).toBeNull()
   })
   expect(spotOf('chair-2').position).toEqual([4300, 1800])
   expect(document.querySelector('.inspector')).not.toBeNull()

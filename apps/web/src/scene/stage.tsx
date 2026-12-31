@@ -199,25 +199,18 @@ function fitted(box: ReturnType<typeof bounds>, way: Vector3, height: number, fo
   const up = way.clone().cross(right)
   const tall = Math.tan((fov * Math.PI) / 360) * FILL
   const wide = tall * aspect
+  const shift = (covered / FILL) * wide
+  const middle = new Vector3(metres(box.left + box.right) / 2, 0, metres(box.top + box.bottom) / 2)
   const corners = [box.left, box.right].flatMap((x) =>
-    [box.top, box.bottom].flatMap((z) => [0, height].map((y) => new Vector3(metres(x), y, metres(z)))),
+    [box.top, box.bottom].flatMap((z) => [0, height].map((y) => new Vector3(metres(x), y, metres(z)).sub(middle))),
   )
-  const aim = new Vector3(metres(box.left + box.right) / 2, 0, metres(box.top + box.bottom) / 2)
-  let away = 10
-  // Perspective makes the near side bigger, so settle on the distance and the middle in a few steps.
-  for (let i = 0; i < 12; i++) {
-    const seen = corners.map((c) => {
-      const to = c.clone().sub(aim)
-      const depth = Math.max(0.5, away - to.dot(way))
-      return [to.dot(right) / depth / wide, to.dot(up) / depth / tall] as const
-    })
-    const [x0, x1] = [Math.min(...seen.map((s) => s[0])), Math.max(...seen.map((s) => s[0]))]
-    const [y0, y1] = [Math.min(...seen.map((s) => s[1])), Math.max(...seen.map((s) => s[1]))]
-    aim
-      .addScaledVector(right, ((x0 + x1) / 2 + covered / FILL) * wide * away * 0.8)
-      .addScaledVector(up, ((y0 + y1) / 2) * tall * away * 0.8)
-    away = Math.max(3, away * Math.max((x1 - x0) / 2, (y1 - y0) / 2))
-  }
+  // Each side of the picture is a plane through the camera. This is how far out the box pushes it. A corner nearer to the
+  // camera pushes harder. Solve for it, as closing in on it in steps does not settle for a small room beside a panel.
+  const push = (side: Vector3, slope: number) => Math.max(...corners.map((c) => c.dot(side) + c.dot(way) * slope))
+  const [r, l] = [push(right, wide - shift), push(right.clone().negate(), wide + shift)]
+  const [t, b] = [push(up, tall), push(up.clone().negate(), tall)]
+  const away = Math.max((r + l) / wide, (t + b) / tall) / 2
+  const aim = middle.addScaledVector(right, (r - l) / 2 + shift * away).addScaledVector(up, (t - b) / 2)
   return { aim, from: aim.clone().addScaledVector(way, away) }
 }
 

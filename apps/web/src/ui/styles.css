@@ -184,7 +184,7 @@ h3 {
   border-right: 1px solid var(--line);
 }
 
-/* Over the view, which would stutter for a second if its size changed. */
+/* Over the view, which would stand still for half a second if its size changed. */
 .inspector {
   grid-area: 1 / 2;
   justify-self: end;
@@ -247,6 +247,7 @@ h3 {
   inset: 0;
   display: grid;
   place-items: center;
+  padding-right: var(--covered);
   background: var(--surround);
   color: var(--quiet);
 }
@@ -872,13 +873,14 @@ h3 {
 
 /* View controls */
 
-/* In the middle, or further left if the side panel would cover the end. */
+/* In the middle, or further left if the side panel would cover the end. The start always shows. */
 .view-bar,
 .notice,
-.walk-start {
+.walk-start,
+.walk-target {
   position: absolute;
   left: 0;
-  translate: min(50cqw - 50%, 100cqw - var(--covered) - 12px - 100%) 0;
+  translate: max(12px, min(50cqw - 50%, 100cqw - var(--covered) - 12px - 100%)) 0;
 }
 
 .view-bar {
@@ -937,6 +939,7 @@ h3 {
 
 .notice {
   bottom: 78px;
+  max-width: calc(100% - var(--covered) - 24px);
   display: flex;
   gap: 0.9rem;
   padding: 0.55rem 0.9rem;
@@ -1179,13 +1182,10 @@ h3 {
 
 .walk-start {
   top: 18px;
-  max-width: min(560px, calc(100% - var(--covered) - 2rem));
+  max-width: min(560px, calc(100% - var(--covered) - 24px));
 }
 
 .walk-target {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
   top: calc(50% + 34px);
   font-size: 0.9rem;
 }
