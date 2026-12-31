@@ -158,10 +158,17 @@ h3 {
 /* Frame */
 
 .workspace {
+  --panel: 336px;
+  /* How much of the view the side panel lies over. The camera reads it too. */
+  --covered: 0px;
   display: grid;
-  grid-template-columns: 284px minmax(0, 1fr) auto;
+  grid-template-columns: 284px minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
+}
+
+.workspace:has(> .inspector) {
+  --covered: var(--panel);
 }
 
 .side,
@@ -177,9 +184,14 @@ h3 {
   border-right: 1px solid var(--line);
 }
 
+/* Over the view, which would stand still for half a second if its size changed. */
 .inspector {
-  width: 336px;
+  grid-area: 1 / 2;
+  justify-self: end;
+  z-index: 4;
+  width: var(--panel);
   border-left: 1px solid var(--line);
+  box-shadow: 0 0 24px rgb(27 37 40 / 0.16);
   padding: 1.1rem 1.1rem 1.5rem;
   display: flex;
   flex-direction: column;
@@ -193,6 +205,9 @@ h3 {
 }
 
 .stage {
+  grid-area: 1 / 2;
+  container-type: inline-size;
+  isolation: isolate;
   position: relative;
   min-width: 0;
   overflow: hidden;
@@ -204,7 +219,7 @@ h3 {
   touch-action: none;
 }
 
-/* The last whole picture, over the view while the browser prepares the next one. It stays in the middle, as the view does when a panel makes it narrower. */
+/* The last whole picture, over the view while the browser prepares the next one. It stays in the middle while the window changes size, as the view does. */
 .last-picture {
   position: absolute;
   inset: 0;
@@ -232,6 +247,7 @@ h3 {
   inset: 0;
   display: grid;
   place-items: center;
+  padding-right: var(--covered);
   background: var(--surround);
   color: var(--quiet);
 }
@@ -857,11 +873,18 @@ h3 {
 
 /* View controls */
 
-.view-bar {
+/* In the middle, or further left if the side panel would cover the end. The start always shows. */
+.view-bar,
+.notice,
+.walk-start,
+.walk-target {
   position: absolute;
+  left: 0;
+  translate: max(12px, min(50cqw - 50%, 100cqw - var(--covered) - 12px - 100%)) 0;
+}
+
+.view-bar {
   bottom: 18px;
-  left: 50%;
-  translate: -50% 0;
   display: flex;
   align-items: center;
   gap: 0.35rem;
@@ -915,10 +938,8 @@ h3 {
 }
 
 .notice {
-  position: absolute;
   bottom: 78px;
-  left: 50%;
-  translate: -50% 0;
+  max-width: calc(100% - var(--covered) - 24px);
   display: flex;
   gap: 0.9rem;
   padding: 0.55rem 0.9rem;
@@ -1152,9 +1173,6 @@ h3 {
 
 .walk-start,
 .walk-target {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
   padding: 0.6rem 0.95rem;
   border-radius: var(--radius);
   background: rgb(251 252 251 / 0.94);
@@ -1164,11 +1182,12 @@ h3 {
 
 .walk-start {
   top: 18px;
-  max-width: min(560px, calc(100% - 2rem));
+  max-width: min(560px, calc(100% - var(--covered) - 24px));
 }
 
 .walk-target {
   top: calc(50% + 34px);
+  max-width: calc(100% - var(--covered) - 24px);
   font-size: 0.9rem;
 }
 
@@ -1280,21 +1299,25 @@ kbd {
     grid-template-rows: minmax(0, 1fr) minmax(0, 44dvh);
   }
 
+  .workspace:has(> .inspector) {
+    --covered: 0px;
+  }
+
   .stage {
-    grid-row: 1;
+    grid-area: 1 / 1;
   }
 
   .side,
   .inspector {
-    grid-row: 2;
-    grid-column: 1;
+    grid-area: 2 / 1;
     width: auto;
     border: 0;
     border-top: 1px solid var(--line);
   }
 
   .inspector {
-    z-index: 4;
+    justify-self: stretch;
+    box-shadow: none;
   }
 
   .key-plan svg {
