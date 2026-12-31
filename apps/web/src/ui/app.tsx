@@ -54,7 +54,7 @@ function Workspace() {
   const comparing = useStore((s) => s.comparison !== null)
   const looking = useStore((s) => s.looking)
   const dragging = useStore((s) => s.dragged !== null)
-  // The panel takes its width from the view, which would slide away under a piece being dragged. So it waits for the drop.
+  // The panel could cover a piece being dragged. So it waits for the drop.
   const wanted = (selection !== null || adding !== null || draft !== null || sharing) && !comparing
   const [open, setOpen] = useState(wanted)
   if (open !== wanted && !dragging) setOpen(wanted)

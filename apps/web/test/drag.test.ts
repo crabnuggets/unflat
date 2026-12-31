@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Point } from '../src/model/schema.ts'
 import { spotNodeId } from '../src/scene/build-scene.ts'
 import { api } from '../src/state/api.ts'
-import { select, useStore, type View } from '../src/state/store.ts'
+import { frame as fit, select, useStore, type View } from '../src/state/store.ts'
 import { App } from '../src/ui/app.tsx'
 import { items, sampleDesign, sampleFlat } from './fixtures.ts'
 
@@ -54,10 +54,11 @@ function PascalCamera() {
     : createElement(PerspectiveCamera, { makeDefault: true, fov: 50 })
 }
 
-/** A window of 1440 by 900. The side bar takes 284 of the width and the panel 336, as in styles.css. */
+/** A window of 1440 by 900. The side bar takes 284 of the width, and the panel lies over 336 of the view, as in styles.css. */
 const LEFT = 284
 const HEIGHT = 900
-const width = () => 1440 - LEFT - (document.querySelector('.inspector') ? 336 : 0)
+const WIDTH = 1440 - LEFT
+const PANEL = 336
 const measures = new Set<() => void>()
 
 let root: Root
@@ -89,7 +90,9 @@ beforeEach(() => {
       disconnect() {}
     },
   )
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(LEFT, 0, width(), HEIGHT))
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(LEFT, 0, WIDTH, HEIGHT))
+  // This browser does not pass a variable on to what is inside, so the canvas gets it itself.
+  document.head.innerHTML = `<style>canvas { --covered: ${PANEL}px }</style>`
 })
 afterEach(async () => {
   await act(async () => root.unmount())
@@ -111,7 +114,7 @@ const spotOf = (id: string) => useStore.getState().design!.spots.find((s) => s.i
 function inWindow([x, y]: Point, height = 0) {
   three.camera.updateMatrixWorld()
   const seen = new Vector3(x / 1000, height / 1000, y / 1000).project(three.camera)
-  return { clientX: LEFT + ((seen.x + 1) / 2) * width(), clientY: ((1 - seen.y) / 2) * HEIGHT }
+  return { clientX: LEFT + ((seen.x + 1) / 2) * WIDTH, clientY: ((1 - seen.y) / 2) * HEIGHT }
 }
 
 /** Presses on the top of a piece, moves the pointer to where `to` was in the window at that moment, and lets go. */
@@ -155,20 +158,33 @@ it.each([
 it.each([
   ['plan', 'chair-2', [4300, 1800]],
   ['overview', 'coffee-table', [3700, 1500]],
-] as [View, string, Point][])('lands a piece where it is dropped when the %s was still making room for its panel', async (view, id, to) => {
+] as [View, string, Point][])('lands a piece where it is dropped when the %s was still moving to it', async (view, id, to) => {
   await open(view)
-  await act(async () => select({ kind: 'spot', id }))
+  await act(async () => {
+    select({ kind: 'spot', id })
+    fit()
+  })
   await wait(200)
   await drag(id, to, 1200)
   expect(spotOf(id).position).toEqual(to)
 })
 
-it('goes on making room for the panel after the drop', async () => {
-  await open('plan')
-  await act(async () => select({ kind: 'spot', id: 'chair-2' }))
+it.each(['plan', 'overview'] as View[])('goes on moving the %s to a piece after the drop, beside the panel', async (view) => {
+  await open(view)
+  const [x, y] = spotOf('chair-2').position
+  await act(async () => {
+    select({ kind: 'spot', id: 'chair-2' })
+    fit()
+  })
   await frame()
   await drag('chair-2', [4300, 1800], 1200)
   await wait(1000)
-  expect(inWindow([0, 0]).clientX).toBeGreaterThan(LEFT)
-  expect(inWindow([9500, 0]).clientX).toBeLessThan(LEFT + width())
+  const corners = [x - 1400, x + 1400].flatMap((x) =>
+    [y - 1400, y + 1400].flatMap((y) => [0, 2600].map((z) => inWindow([x, y], z).clientX)),
+  )
+  const [left, right] = [Math.min(...corners) - LEFT, Math.max(...corners) - LEFT]
+  expect(left).toBeGreaterThan(0)
+  expect(right).toBeLessThan(WIDTH - PANEL)
+  // In the middle of what the panel leaves free.
+  expect(Math.abs((left + right) / 2 - (WIDTH - PANEL) / 2)).toBeLessThan(10)
 })
