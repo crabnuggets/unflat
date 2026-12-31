@@ -96,9 +96,14 @@ export function Stage() {
   useEffect(() => useViewer.getState().setShadows(!software), [software])
 
   const [built, setBuilt] = useState(false)
+  const ready = (now: boolean) => {
+    setBuilt(now)
+    // A browser without any 3D gets a message from Pascal instead of the flat, so nothing else has to be drawn.
+    if (now && !document.querySelector('.stage canvas')) useStore.setState({ drawn: view })
+  }
 
   return (
-    <Viewer selectionManager="custom" daylight={daylight} disablePostFx={software} onSceneReadyChange={setBuilt}>
+    <Viewer selectionManager="custom" daylight={daylight} disablePostFx={software} onSceneReadyChange={ready}>
       {view === 'walk' ? <Walk flat={flat} design={design} /> : <Orbit flat={flat} view={view} />}
       <DrawOnChange built={built} />
       <WallRepair />

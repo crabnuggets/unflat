@@ -1,6 +1,6 @@
 import { useInteractive, useLiveNodeOverrides, useScene } from '@pascal-app/core'
 import { holdLiveFrame, materialTextureLoadState, useViewer } from '@pascal-app/viewer'
-import { useFrame, useThree } from '@react-three/fiber'
+import { type RootState, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { DefaultLoadingManager } from 'three'
 import { useStore } from '../state/store.ts'
@@ -18,6 +18,12 @@ const PATIENCE = 6
 /** The longest that a timer can run, in ms. */
 const LONGEST = 2 ** 31 - 1
 
+/** Whether the view is as large as the room it has. */
+const fits = ({ gl, size }: RootState) => {
+  const { clientWidth, clientHeight } = gl.domElement.parentElement!
+  return Math.abs(clientWidth - size.width) <= 1 && Math.abs(clientHeight - size.height) <= 1
+}
+
 /**
  * Keeps the last picture on screen while nothing changes. Pascal draws every frame, which keeps the processor and
  * graphics card busy for as long as the page is open.
@@ -32,9 +38,6 @@ export function DrawOnChange({ built }: { built: boolean }) {
   const first = useRef({ arrived: false, since: 0, parts: 0, quiet: 0 })
   /** The last whole picture, for over the view. */
   const last = useRef<HTMLDivElement | null>(null)
-  /** Whether the view is as large as the room it has. */
-  const fits = useRef(true)
-  const { width, height } = useThree((s) => s.size)
 
   useEffect(() => {
     const now = state.current
@@ -76,9 +79,8 @@ export function DrawOnChange({ built }: { built: boolean }) {
     last.current = cover
     // The view follows a moment later, and then it needs new programs.
     const resized = new ResizeObserver(() => {
-      const { width, height } = get().size
-      fits.current = Math.abs(box.clientWidth - width) <= 1 && Math.abs(box.clientHeight - height) <= 1
-      if (!fits.current) cover.hidden = !useStore.getState().drawn
+      if (fits(get())) state.current.changed = true
+      else cover.hidden = !useStore.getState().drawn
     })
     resized.observe(box)
     return () => {
@@ -88,9 +90,6 @@ export function DrawOnChange({ built }: { built: boolean }) {
       last.current = null
     }
   }, [gl, get, software])
-  useLayoutEffect(() => {
-    fits.current = true
-  }, [width, height])
 
   /** Whether everything in the first picture is there. Before that, the browser would build programs that no picture needs. */
   const arrived = (delta: number) => {
@@ -137,10 +136,10 @@ export function DrawOnChange({ built }: { built: boolean }) {
   }, 0.9)
 
   // After Pascal has drawn, in the same task. So a picture that lacks something never reaches the screen.
-  useFrame(() => {
+  useFrame((root) => {
     if (gl.info.render.calls === state.current.calls) return
     const [cover, live] = [last.current, gl.domElement]
-    if (building() || !fits.current) {
+    if (building() || (cover && !fits(root))) {
       if (cover) cover.hidden = !useStore.getState().drawn
       return
     }

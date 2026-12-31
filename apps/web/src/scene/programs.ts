@@ -1,4 +1,5 @@
 import type { Camera, Material, WebGLRenderer } from 'three'
+import { useStore } from '../state/store.ts'
 
 /** The passes over the whole picture, which run again on every frame. */
 const PASSES = /^(GTAO|RTT|TRAA|Bloom|MergedOutline|RenderPipeline)/
@@ -12,6 +13,9 @@ let pending = 0
 
 /** Whether the browser is still building programs. A picture drawn now would lack everything that needs them. */
 export const building = () => pending > 0
+
+/** Whether the picture on screen is a whole one of the view that was asked for. */
+export const complete = () => !building() && useStore.getState().drawn === useStore.getState().view
 
 /**
  * Has the browser build graphics programs in the background and side by side. three has them built one after another,
