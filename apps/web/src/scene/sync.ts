@@ -1,7 +1,8 @@
 import { type AnyNode, type AnyNodeId, type SceneMaterialId, useScene } from '@pascal-app/core'
+import { finishOf } from '../model/finishes.ts'
 import type { Items } from '../model/layout.ts'
 import type { Design, Flat } from '../model/schema.ts'
-import { buildScene, recoloured, recolouredFinishes, sceneMaterials } from './build-scene.ts'
+import { buildScene, recoloured, sceneMaterials } from './build-scene.ts'
 import { addSurfaceMaps } from './surface-maps.ts'
 
 let applied: { flat: string; nodes: Record<string, AnyNode> } | null = null
@@ -36,6 +37,7 @@ export function syncScene(flat: Flat, design: Design, items: Items) {
     const gone = Object.keys(before).filter((id) => !(id in nodes)) as AnyNodeId[]
     if (create.length + update.length + gone.length > 0) scene.applyNodeChanges({ create, update, delete: gone })
   }
-  addSurfaceMaps(recolouredFinishes(design))
+  const used = new Set([...JSON.stringify(nodes).matchAll(/"scene:mat_(.+?)(?:-lit)?"/g)].map(([, finish]) => finish!))
+  addSurfaceMaps([...used].flatMap((finish) => finishOf(finish) ?? []))
   applied = { flat: flat.id, nodes }
 }

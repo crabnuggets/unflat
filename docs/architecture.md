@@ -149,6 +149,8 @@ These are for version 1.1.6. Check them when upgrading.
 - three leaves out whatever has no program yet. That is fine for what every frame draws again. Shadows and the light around the flat are drawn once and kept, so their programs are still built at once, or they would stay incomplete.
 - Every new size of the view, and every change between the overview and a walk, needs new programs. Until those are there, `view` in the store is the view that was asked for and `drawn` is the one on screen. Anything placed over the picture has to follow `drawn`.
 - The first picture waits until the furniture is there and merged. Drawing earlier makes the browser build programs for the separate pieces too, which no later picture uses.
+- A picture that comes from an `<img>`, as all of Pascal's textures do, is decoded by the page itself when it is first drawn. For the first picture that took about 2 seconds, during which nothing answered. So `surface-maps.ts` also has the browser decode those in the background, and sends them to the graphics card before Pascal draws. Only with WebGPU, because WebGL ignores `flipY` for a picture decoded this way and would show it upside down.
+- Asking for the furniture and for Pascal's own code earlier was measured and left out. It saved nothing, not even at 30 Mbit/s with a delay of 60 ms.
 - Pascal decides that there is no graphics card before its first frame, and sets `softwareRenderer`. Chrome still offers WebGPU then, but gives no adapter, so `'gpu' in navigator` is not a test for it.
 - Without post-processing, Pascal's daylight look draws the sky and nothing else.
 
