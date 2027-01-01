@@ -133,6 +133,11 @@ function Shared({ view, busy, problem, run }: Props) {
   return (
     <>
       <section>
+        {view.behind && (
+          <p className="problems">
+            Guests still get an older version of the guest page. Run pnpm build, then pnpm cloud, and restart Unflat.
+          </p>
+        )}
         <p>{stateOf(share, version)}</p>
         {share && share.replies.length > 0 && (
           <>

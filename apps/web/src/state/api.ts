@@ -28,6 +28,8 @@ export type SharingView =
   | { ready: false; reason: string }
   | {
       ready: true
+      /** The guest page is older than the code on this computer. */
+      behind: boolean
       guests: { id: string; name: string; link: string; openedAt: string | null; designs: string[] }[]
       shares: {
         design: string

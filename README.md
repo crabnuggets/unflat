@@ -64,7 +64,7 @@ Then restart Unflat, open the menu on a design's name and choose **Share**. Pres
 - Guests keep seeing the same copy until you press **Update**.
 - Walking around needs a computer. A phone shows Overview and Plan.
 - **Stop sharing** deletes the copy, its comments and the models that only it used. Comments you have not read are collected first. Cloudflare keeps older versions of the database for 7 days, and a page that a guest has open stays open.
-- After you update Unflat, run `pnpm build` and `pnpm cloud` again. Then press Update on each design you share.
+- After you update Unflat, run `pnpm build` and `pnpm cloud` again, and restart it. Until then, guests keep the old page, and the Share panel says so. Then press Update on each design you share.
 - `data/cloud.json` holds the key to all this. `pnpm export` leaves it out. If you lose it, run `pnpm cloud` again.
 
 ### Comments from guests

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,25 @@ export const settingsFile = (dir: string) => join(dir, 'cloud.json')
 
 export const bundle = join(repo, 'apps/web/dist/cloud')
 export const builtNow = () => (existsSync(join(bundle, 'build.txt')) ? readFileSync(join(bundle, 'build.txt'), 'utf8') : null)
+
+/** The file that says which code the build was made from. */
+export const codeFile = join(bundle, 'code.txt')
+
+/** Names the code in Git that a build is made from. Null without Git. */
+export function codeNow() {
+  try {
+    const args = ['rev-parse', 'HEAD:apps/web', 'HEAD:pnpm-lock.yaml']
+    return execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return null
+  }
+}
+
+/** Whether there is newer code than what was built. */
+function codeIsNewer() {
+  const now = codeNow()
+  return now !== null && now !== (existsSync(codeFile) ? readFileSync(codeFile, 'utf8') : null)
+}
 
 /** Cloudflare refused, or could not be reached. */
 export class CloudError extends Error {}
@@ -164,6 +184,7 @@ export class Sharing {
     this.storage.setShared([...shares.map((s) => s.design), ...this.uploading])
     return {
       ready: true,
+      behind: build !== this.build() || codeIsNewer(),
       guests: guests.map(({ token, ...guest }) => ({ ...guest, link: `${address}/#${token}` })),
       shares: shares.map(({ build: from, ...share }) => ({
         ...share,
