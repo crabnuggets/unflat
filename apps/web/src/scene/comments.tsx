@@ -111,11 +111,13 @@ export function PlaceComment() {
 
     let down: PointerEvent | null = null
     const onDown = (e: PointerEvent) => {
-      down = e.button === 0 ? e : null
+      // A second finger zooms the view.
+      down = e.button === 0 && e.isPrimary ? e : null
     }
     const onUp = (e: PointerEvent) => {
-      // A drag turns the view.
-      if (!down || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 4) return
+      // A drag turns the view. A finger slips further than a mouse when it only taps.
+      const slip = e.pointerType === 'mouse' ? 4 : 10
+      if (!down || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > slip) return
       const box = canvas.getBoundingClientRect()
       void pin(new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2))
     }

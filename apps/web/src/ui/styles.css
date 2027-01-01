@@ -1341,6 +1341,13 @@ kbd {
   }
 }
 
+/* An iPhone zooms in on a field with smaller text, and stays zoomed in. */
+@media (pointer: coarse) {
+  .write textarea {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .icon-button,
   .button,
