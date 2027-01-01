@@ -46,6 +46,8 @@ export function Write(props: { label: string; send: string; start?: string; focu
   const [text, setText] = useState(start)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
+  // What a guest writes goes over the internet, so it can take a while.
+  const guest = useStore((s) => s.guest)
   const submit = async () => {
     if (!text.trim() || sending) return
     setSending(true)
@@ -82,7 +84,7 @@ export function Write(props: { label: string; send: string; start?: string; focu
         </p>
       )}
       <button type="submit" className="button strong" disabled={!text.trim() || sending}>
-        {send}
+        {sending && guest ? 'Sending' : send}
       </button>
     </form>
   )
