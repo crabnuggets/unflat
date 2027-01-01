@@ -100,7 +100,7 @@
 **What the code enforces**
 
 - Only the main checkout, with `UNFLAT_DATA` unset, can reach the real cloud. Everything else may only use this computer, whatever its `cloud.json` says, because a copied data folder brings that file along. Two cases get past this: a second full clone with the data folder copied into it counts as the owner's computer, and `wrangler deploy` typed by hand does not ask.
-- The guest page and the copies have to be from the same version of Unflat. `pnpm build` writes a fingerprint of what goes to Cloudflare, `pnpm cloud` sends that same build, and sharing is refused if the two differ. After a deploy, the Share panel asks for an update of the older copies.
+- The guest page and the copies have to be from the same version of Unflat. `pnpm build` writes a fingerprint of what goes to Cloudflare, `pnpm cloud` sends that same build, and sharing is refused if the two differ. After a deploy, the Share panel asks for an update of the older copies. It also says when guests are behind: the last build is not on Cloudflare, or there is newer code in Git than what was built. For that, the build keeps the Git hashes of `apps/web` and the lockfile. The commit would not do, because a change to only the docs is no reason to deploy.
 - `cloud/bundle.ts` refuses files it does not expect. Pascal's bundled 3D models are [not covered by its MIT licence](https://github.com/pascalorg/editor/blob/main/ASSETS.md), so they must never be on the page.
 
 **Comments from guests**
