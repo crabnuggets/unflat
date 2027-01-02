@@ -185,6 +185,7 @@ These are for version 1.1.6. Check them when upgrading.
 - Only the front of a face is drawn, even if its material asks for both sides. Cloth and leaves need a back in the model.
 - Selection outlines add light, so they cannot be seen in a pale room. `tape.tsx` marks the selected piece on the floor instead.
 - While a piece is dragged, items follow `useLiveNodeOverrides`, not `useLiveTransforms`.
+- Pascal's walker listens for keys twice. One listener also hears what is typed in a text box, and the other misses a key that is let go there. So `Walker` pauses it while a text box has the focus, and lets go of its keys first. `WALK_KEYS` has to match Pascal's own list.
 - Without a spawn node, a walk can start on top of a ceiling light. A spawn node's position is only read once, so each walk needs a new ID.
 
 ## The still view
