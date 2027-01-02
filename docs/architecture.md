@@ -216,6 +216,7 @@ These are for version 1.1.6. Check them when upgrading.
 - Strong light is held back before it is multiplied by the colour of things, and the view through a window is shown darker than it is. Photographers of rooms blend exposures for the same reason: boards in the sun and the buildings outside would both be white.
 - The buildings outside are one picture made by `packages/pipeline/outside.py`, seen from 36 m up. It does not follow the flat's floor. Shade and sunshine are kept apart in it, because if the sun comes in through a window, the walls you see from that window are in shade.
 - A rug's loops are a height map, not triangles. A ray that enters the pile first looks for legs standing in it, or they would end in a clean cut. The rug's edge is real yarn, so its slot must be called `border`, which the tracer leaves out of this.
+- Legs press the pile down around them (`pressed.ts`). What stands in each rug is drawn from above into a texture, because the tracer already uses all 10 storage buffers it asks for, and some devices give no more. Only the parts between 1 mm above the rug's bottom and its top count, so a leg standing on the floor shows as an outline, which is filled in. A shelf above the pile and the floor below it leave no mark.
 - Skirting boards and window handles (`trim.ts`) are only for looks. They are not in the flat's data, and nothing measures against them. Sockets and switches are drawn there too, but only the ones in the flat's data. The look of the plate is made up, and its place never is.
 
 ## Layout
