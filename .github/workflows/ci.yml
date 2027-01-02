@@ -45,3 +45,29 @@ jobs:
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
+
+  deploy:
+    name: Deploy the guest page
+    needs: check
+    # The README says how to turn this on. Without the variable, as in a fork, it is skipped.
+    if: github.event_name == 'push' && vars.DEPLOY_GUEST_PAGE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Only `main` may use the secrets of this environment, so no branch can change what guests see.
+    environment: cloudflare
+    concurrency: deploy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node apps/web/cloud/deploy-from-github.ts
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

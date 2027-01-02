@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { About, Answer, CloudMessage, CloudState } from '../cloud/worker.ts'
+import type { About, Answer, CloudMessage, CloudState, Env } from '../cloud/worker.ts'
 import { type Comment, guestOf, Message, type Reply } from '../src/model/schema.ts'
 import { snapshot, type SharedCopy } from '../src/model/snapshot.ts'
 import type { SharingView } from '../src/state/api.ts'
@@ -15,26 +15,31 @@ export const Settings = z.object({ address: z.url(), key: z.string().min(1), own
 export type Settings = z.infer<typeof Settings>
 export const settingsFile = (dir: string) => join(dir, 'cloud.json')
 
+/**
+ * The version of how the app and the guest page work together. They can come from different builds, but not from
+ * different formats. Raise it when one of them cannot work with the other as it was before a change: to the copy, to
+ * what guests write, to the Worker's answers or to its tables. A new field that the older one can do without is no
+ * reason. GitHub does not deploy a new format, so the owner then has to run `pnpm cloud`.
+ */
+export const FORMAT = 1
+
 export const bundle = join(repo, 'apps/web/dist/cloud')
-export const builtNow = () => (existsSync(join(bundle, 'build.txt')) ? readFileSync(join(bundle, 'build.txt'), 'utf8') : null)
+export const builtFile = join(bundle, 'built.json')
+/** What `pnpm build` wrote down about the guest page. The Worker gets it as it is. */
+export type Built = Pick<Env, 'BUILD' | 'FORMAT' | 'CODE_TIME'>
+export const builtNow = (): Built | null => (existsSync(builtFile) ? JSON.parse(readFileSync(builtFile, 'utf8')) : null)
 
-/** The file that says which code the build was made from. */
-export const codeFile = join(bundle, 'code.txt')
-
-/** Names the code in Git that a build is made from. Null without Git. */
-export function codeNow() {
+/**
+ * When the code that a build is made from was last changed, in seconds. Zero without Git. GitHub only has the last
+ * commit, so there it is the time of that one.
+ */
+export function codeTime() {
   try {
-    const args = ['rev-parse', 'HEAD:apps/web', 'HEAD:pnpm-lock.yaml']
-    return execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const args = ['log', '-1', '--format=%ct', '--', 'apps/web', 'pnpm-lock.yaml']
+    return Number(execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))
   } catch {
-    return null
+    return 0
   }
-}
-
-/** Whether there is newer code than what was built. */
-function codeIsNewer() {
-  const now = codeNow()
-  return now !== null && now !== (existsSync(codeFile) ? readFileSync(codeFile, 'utf8') : null)
 }
 
 /** Cloudflare refused, or could not be reached. */
@@ -72,16 +77,13 @@ const keyOf = (comment: string, { by, text, at }: Reply) =>
 export class Sharing {
   private readonly storage: Storage
   private readonly dir: string
-  private readonly build: () => string | null
-  /** The build that this process runs. */
-  private readonly running: string | null
+  private readonly format: number
   private readonly uploading = new Set<string>()
 
-  constructor(storage: Storage, dir: string, build = builtNow) {
+  constructor(storage: Storage, dir: string, format = FORMAT) {
     this.storage = storage
     this.dir = dir
-    this.build = build
-    this.running = build()
+    this.format = format
   }
 
   private settings(): Settings {
@@ -171,7 +173,7 @@ export class Sharing {
   /** What the Share panel shows. */
   private async shown(state: CloudState): Promise<SharingView> {
     await this.collect(state)
-    const { build, guests, shares, messages } = state
+    const { format, guests, shares, messages } = state
     const { address } = this.settings()
     const cleared = this.storage.cleared()
     const unseen = (comment: Comment) =>
@@ -184,11 +186,11 @@ export class Sharing {
     this.storage.setShared([...shares.map((s) => s.design), ...this.uploading])
     return {
       ready: true,
-      behind: build !== this.build() || codeIsNewer(),
+      behind: state.codeTime < codeTime(),
       guests: guests.map(({ token, ...guest }) => ({ ...guest, link: `${address}/#${token}` })),
-      shares: shares.map(({ build: from, ...share }) => ({
+      shares: shares.map(({ format: from, ...share }) => ({
         ...share,
-        outdated: from !== build,
+        outdated: from !== format,
         news: this.answers(messages, share.design, cleared).some(({ answer, before }) => answer !== before),
         replies: messages.flatMap((m) => (m.design === share.design && this.storage.comment(m.id)) || []).flatMap(unseen),
       })),
@@ -227,8 +229,6 @@ export class Sharing {
   }
 
   async publish(id: string, copy: SharedCopy, version: number, send: string[] = []): Promise<CloudState> {
-    const build = this.build()
-    if (!build || build !== this.running) throw new Conflict('Unflat was built again after it started. Restart it, then share.')
     const files = new Map<string, Buffer<ArrayBuffer>>()
     const items = copy.items.map((item) => {
       const [model, picture] = ['glb', 'webp'].map((type) => {
@@ -248,7 +248,9 @@ export class Sharing {
 
     // Before the upload, which can take minutes.
     const now = await this.cloud('GET', 'state')
-    if (now.build !== build) throw new Conflict('The guest page on Cloudflare is from another build of Unflat. Run pnpm cloud, then share.')
+    if (now.format > this.format) throw new Conflict('The guest page is too new for the Unflat that is running. Restart it, then share.')
+    if (now.format !== this.format)
+      throw new Conflict('The guest page is too old for this Unflat. Run pnpm build, then pnpm cloud, and share again.')
     const missing = await this.cloud<string[]>('POST', 'missing', JSON.stringify([...files.keys()]))
     const upload = async () => {
       for (let name = missing.pop(); name; name = missing.pop()) await this.cloud('PUT', `files/${name}`, files.get(name))
@@ -256,7 +258,7 @@ export class Sharing {
     await Promise.all(Array.from({ length: UPLOADS_AT_ONCE }, upload))
     const cleared = new Map([...send.map((key) => [key, true] as const), ...this.storage.cleared()])
     const answers = this.answers(now.messages, id, cleared).map(({ id, answer }) => ({ id, answer }))
-    const about: About = { name: copy.design.name, version, build, files: [...files.keys()], answers }
+    const about: About = { name: copy.design.name, version, format: this.format, files: [...files.keys()], answers }
     return this.cloud('PUT', `shares/${id}`, `${JSON.stringify(about)}\n${text}`)
   }
 

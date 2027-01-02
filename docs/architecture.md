@@ -100,7 +100,17 @@
 **What the code enforces**
 
 - Only the main checkout, with `UNFLAT_DATA` unset, can reach the real cloud. Everything else may only use this computer, whatever its `cloud.json` says, because a copied data folder brings that file along. Two cases get past this: a second full clone with the data folder copied into it counts as the owner's computer, and `wrangler deploy` typed by hand does not ask.
-- The guest page and the copies have to be from the same version of Unflat. `pnpm build` writes a fingerprint of what goes to Cloudflare, `pnpm cloud` sends that same build, and sharing is refused if the two differ. After a deploy, the Share panel asks for an update of the older copies. It also says when guests are behind: the last build is not on Cloudflare, or there is newer code in Git than what was built. For that, the build keeps the Git hashes of `apps/web` and the lockfile. The commit would not do, because a change to only the docs is no reason to deploy.
+- The app and the guest page can come from different builds, because the program changes much more often than what the two exchange. They only need the same `FORMAT`, a number in `server/sharing.ts` that says when to raise it. Sharing is refused if it differs, and the Share panel asks for an update of copies in an older one.
+- New code always has to read old designs, because they are never converted. So a new page can also show a copy from before, and a new field with a default is no new format. `test/sharing.test.ts` has such a copy and the tables, and fails when one of them no longer works.
+- The Share panel says when guests are behind, which is when the code in `apps/web` or the lockfile changed after what is on Cloudflare. It compares the times of the commits and not the builds, because a page from GitHub is often the newer one, and `pnpm cloud` would then put the old page back.
+
+**Deploying from GitHub**
+
+- A merge to `main` gives guests the new page, if the owner has turned that on. Nobody is there to press Update, so GitHub refuses a new format: that would break the links guests have until the owner's computer shared again.
+- It does not have the owner's key, and Cloudflare keeps the one it has. So it cannot make new tables either, which is why those need a new format.
+- The token is in an environment that only `main` can use. Agents push branches, and a workflow on a branch could otherwise deploy. A token for the one Worker is still worth protecting: a Worker can read all that is shared, and the links.
+- It never replaces newer code, so starting an old run again does nothing. To go back to an older page, revert the change.
+- The repository is public, and so is what a run prints. Wrangler only prints errors there, because it would show the address of the page.
 - `cloud/bundle.ts` refuses files it does not expect. Pascal's bundled 3D models are [not covered by its MIT licence](https://github.com/pascalorg/editor/blob/main/ASSETS.md), so they must never be on the page.
 
 **Comments from guests**
