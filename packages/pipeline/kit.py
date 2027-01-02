@@ -33,6 +33,7 @@ FINISHES = {
     "linen-sage": ("#b3baa4", 0.95, 0, 1),
     "linen-clay": ("#cda58a", 0.95, 0, 1),
     "boucle-cream": ("#f3ecdf", 1.0, 0, 1),
+    "terry-white": ("#f6f2ea", 1.0, 0, 1),
     "wool-grey": ("#c8c5bf", 1.0, 0, 1),
     "wool-cream": ("#f0e9da", 1.0, 0, 1),
     "jute": ("#d6bd95", 1.0, 0, 1),
