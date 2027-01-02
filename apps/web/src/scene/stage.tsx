@@ -352,6 +352,10 @@ function Walk({ flat, design }: { flat: Flat; design: Design }) {
   return walk && <Walker key={walkKey(walk)} flat={flat} design={design} walk={walk} />
 }
 
+/** What the user types in. Not sliders and choices, which keep the focus after a click while the user walks on. */
+const TEXT_BOX = 'textarea, select, input:not([type=radio], [type=checkbox], [type=range])'
+const WALK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']
+
 function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design: Design; walk: Standing }) {
   const { camera, gl } = useThree()
   const [placed, setPlaced] = useState(false)
@@ -371,6 +375,15 @@ function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design:
       removeStart()
     }
   }, [camera, from, towards])
+
+  // Pascal walks on keys typed in a text box. Looked up on each frame, as a focused box can go away without an event.
+  const [typing, setTyping] = useState(false)
+  useFrame(() => setTyping(document.activeElement?.matches(TEXT_BOX) ?? false))
+  useEffect(() => {
+    if (!typing) return
+    // Pascal misses a key that is let go in a text box, and would walk on by itself afterwards.
+    for (const code of WALK_KEYS) document.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }))
+  }, [typing])
 
   // Name what the crosshair is on, a few times a second.
   const ray = useMemo(() => {
@@ -428,7 +441,9 @@ function Walker({ flat, design, walk: { from, towards } }: { flat: Flat; design:
     }
   }, [gl])
 
-  return placed ? <LiveWalkthroughController suspendOnUnlock pointerInteraction={false} onExit={() => setView('overview')} /> : null
+  return placed ? (
+    <LiveWalkthroughController paused={typing} suspendOnUnlock pointerInteraction={false} onExit={() => setView('overview')} />
+  ) : null
 }
 
 function Reveals({ flat, design }: { flat: Flat; design: Design }) {
