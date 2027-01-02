@@ -19,6 +19,15 @@ describe('designs', () => {
     expect(storage.design(sampleDesign.id)).toMatchObject({ version: 2, design: { name: 'First' } })
   })
 
+  it('takes the same save again, in case its answer was lost', () => {
+    const storage = withSample()
+    const first = { ...sampleDesign, name: 'First' }
+    expect(storage.saveDesign(sampleDesign, 0)).toBe(1)
+    expect([storage.saveDesign(first, 1), storage.saveDesign(first, 1)]).toEqual([2, 2])
+    storage.saveDesign({ ...sampleDesign, name: 'Second' }, 2)
+    expect(() => storage.saveDesign(first, 1)).toThrow(Conflict)
+  })
+
   it('refuses a design that would keep the others from loading', () => {
     const storage = withSample()
     expect(() => storage.saveDesign({ ...sampleDesign, name: '' }, 1)).toThrow()

@@ -114,6 +114,9 @@ export class Storage {
     const now = new Date().toISOString()
     // `designs` reads every row, so one that is not valid would keep the app from opening.
     const data = JSON.stringify(Design.parse(design))
+    // The answer to a save can get lost. Then the same save comes again, and is no conflict.
+    const stored = this.db.prepare('SELECT data, version FROM designs WHERE id = ? AND deleted_at IS NULL').get(design.id)
+    if (stored?.version === base + 1 && stored.data === data) return base + 1
     if (base === 0) {
       if (this.hasDesign(design.id)) throw new Conflict(`There is already a design called ${design.id}`)
       this.db

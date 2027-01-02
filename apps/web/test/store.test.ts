@@ -1,20 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Comment, Design, Message } from '../src/model/schema.ts'
 import { snapshot } from '../src/model/snapshot.ts'
-import type { Draft } from '../src/state/store.ts'
+import type * as Store from '../src/state/store.ts'
 import { items, sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
 
-vi.hoisted(() => {
-  vi.stubGlobal('window', { addEventListener() {}, setTimeout })
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} })
+const browser = vi.hoisted(() => {
+  const browser = { page: 0 }
+  const later = (act: () => void, ms: number) => {
+    const { page } = browser
+    return setTimeout(() => page === browser.page && act(), ms)
+  }
+  vi.stubGlobal('window', { addEventListener() {}, setTimeout: later })
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => kept.set(key, value),
+    removeItem: (key: string) => kept.delete(key),
+    clear: () => kept.clear(),
+  })
   vi.stubGlobal('location', { search: '' })
+  return browser
 })
-vi.mock('../src/state/api.ts')
+vi.mock('../src/state/api.ts', async (original) => vi.mockObject(await original<object>()))
 
 const { api, SaveConflict } = await import('../src/state/api.ts')
-const store = await import('../src/state/store.ts')
-const { getState: get } = store.useStore
+let store: typeof Store
+const get = () => store.useStore.getState()
 const describeAs = (summary: string) => store.edit((d) => ({ ...d, summary }))
+
+/** Closes the page, with all that it was doing, and opens a new one. */
+async function openPage() {
+  browser.page++
+  vi.resetModules()
+  store = await import('../src/state/store.ts')
+  await store.load()
+}
 
 let storage: ReturnType<typeof temporaryStorage>
 let during = () => {}
@@ -31,6 +51,7 @@ const reply = async <T>(work: () => T) => {
 
 beforeEach(async () => {
   location.search = ''
+  localStorage.clear()
   storage = temporaryStorage()
   during = () => {}
   storage.saveFlat(sampleFlat)
@@ -61,8 +82,7 @@ beforeEach(async () => {
       }
     }),
   )
-  store.useStore.setState({ past: [], future: [], saving: 'saved', notice: null, comments: [], commenting: null })
-  await store.load()
+  await openPage()
 })
 
 /** Another window saves the open design, and then this one tries to. */
@@ -85,6 +105,77 @@ it('saves a change made while the design was being saved or another was opening'
   await store.openDesign('two')
   expect(get().design?.id).toBe('two')
   expect(storage.design('one').design.summary).toBe(last)
+})
+
+it('waits for every change, also when something else was already waiting', async () => {
+  describeAs('first')
+  during = () => describeAs('second')
+  const waiting = store.flush()
+  await store.flush()
+  expect(get().saving).toBe('saved')
+  expect(storage.design('one').design.summary).toBe('second')
+  await waiting
+})
+
+describe('without a connection', () => {
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'))
+  /** The save arrives, but its answer does not. */
+  const arrivesOnly = (design: Design, base: number) => {
+    storage.saveDesign(design, base)
+    return lost()
+  }
+
+  it('tries again by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.mocked(api.save).mockImplementationOnce(lost).mockImplementationOnce(lost)
+    describeAs('mine')
+    await store.flush()
+    expect(get().saving).toBe('failed')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(get().saving).toBe('failed')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(get().saving).toBe('saved')
+    expect(storage.design('one').design.summary).toBe('mine')
+    vi.useRealTimers()
+  })
+
+  it('does not take its own save for one from somewhere else', async () => {
+    vi.mocked(api.save).mockImplementationOnce(arrivesOnly)
+    describeAs('first')
+    await store.flush()
+    describeAs('second')
+    await store.flush()
+    expect(get()).toMatchObject({ saving: 'saved', version: 3 })
+    expect(storage.design('one').design.summary).toBe('second')
+  })
+
+  it('goes on after the page closes, and can take that back', async () => {
+    vi.mocked(api.save).mockImplementationOnce(arrivesOnly)
+    describeAs('first')
+    await store.flush()
+    describeAs('second')
+    await openPage()
+    expect(get()).toMatchObject({ design: { summary: 'second' }, notice: { text: 'Brought back changes that were not saved' } })
+    await store.flush()
+    expect(storage.design('one').design.summary).toBe('second')
+    store.undo()
+    expect(get().design!.summary).toBe('first')
+    await store.flush()
+    await openPage()
+    expect(get()).toMatchObject({ design: { summary: 'first' }, past: [], saving: 'saved' })
+  })
+
+  it('lets the user choose after the page closes, if the design was changed somewhere else', async () => {
+    vi.mocked(api.save).mockImplementationOnce(lost)
+    describeAs('mine')
+    await store.flush()
+    storage.saveDesign({ ...storage.design('one').design, name: 'Theirs' }, 1)
+    await openPage()
+    expect(get()).toMatchObject({ design: { name: 'One', summary: 'mine' }, saving: 'conflict' })
+    await store.reload()
+    await openPage()
+    expect(get()).toMatchObject({ design: { name: 'Theirs' }, saving: 'saved' })
+  })
 })
 
 it('opens the design asked for last', async () => {
@@ -168,7 +259,7 @@ it('frames a room for a picture without marking the design as the one on screen'
 })
 
 describe('comments', () => {
-  const draft: Draft = {
+  const draft: Store.Draft = {
     on: { kind: 'floor' },
     room: 'living',
     point: [1000, 1000, 0],
