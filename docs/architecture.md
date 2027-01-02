@@ -69,6 +69,8 @@
 - Scenes refer to models by ID, never by a path on one computer.
 - All loading and saving on this computer goes through `Storage`. Everything to and from the cloud goes through `server/sharing.ts`.
 - A design is saved with the version it was loaded as. If another window or Claude saved in between, the save is refused and the app offers to load the newer one.
+- The answer to a save can get lost after the save arrived. So the same save sent again counts as saved, and the app sends nothing newer until it knows. Otherwise it would report a conflict with itself.
+- What is not saved yet is also kept in the browser, and goes on from there when the design is opened again. If the design was changed somewhere else meanwhile, the user chooses. That is also what saves a large design when the page closes, because browsers refuse to send more than 64 KB then.
 - The app loads a newer version by itself only if nothing is unsaved, and the change can be undone.
 - The app and the MCP server change designs through `model/changes.ts`, so that Claude cannot do what the app would not.
 - The MCP server's messages go through stdout. Anything else printed there breaks it, so server code logs to stderr.

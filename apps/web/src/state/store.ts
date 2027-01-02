@@ -3,19 +3,19 @@ import * as changes from '../model/changes.ts'
 import { pinOf } from '../model/comments.ts'
 import { roomiest } from '../model/geometry.ts'
 import { itemOf, type Items, normal, place, roomOf } from '../model/layout.ts'
-import type {
-  Comment,
-  CommentChange,
+import {
+  type Comment,
+  type CommentChange,
   Design,
-  DesignSummary,
-  Flat,
-  Item,
-  Message,
-  NewComment,
-  NewItem,
-  Point,
-  RoomFinish,
-  Spot,
+  type DesignSummary,
+  type Flat,
+  type Item,
+  type Message,
+  type NewComment,
+  type NewItem,
+  type Point,
+  type RoomFinish,
+  type Spot,
 } from '../model/schema.ts'
 import { shaped } from '../model/shaped.ts'
 import type { SharedCopy } from '../model/snapshot.ts'
@@ -138,6 +138,7 @@ export async function load() {
     const room = flat.rooms.find((r) => r.id === picture())
     const selection = room ? ({ kind: 'room', id: room.id } as const) : null
     set({ status: 'ready', flat, items, design, version, selection, designs: home.designs.filter((d) => d.flat === flat.id) })
+    if (picture() === null) resume()
     lookingAt()
   } catch (error) {
     set({ status: 'failed', failure: (error as Error).message })
@@ -153,44 +154,110 @@ export function showCopy({ flat, design, items }: SharedCopy) {
 
 let timer = 0
 let running: Promise<void> | null = null
+const SOONEST = 2000
+const LATEST = 30_000
+let wait = SOONEST
+/** A design that was sent, with no answer yet. It may have arrived, so nothing newer can be saved before that is known. */
+let sent: Design | null = null
 
 async function write() {
   const { design, version, saving } = get()
-  if (!design || saving === 'conflict') return
-  set({ saving: 'saving' })
+  if (!design || saving === 'saved' || saving === 'conflict') return
+  // A failure stays on screen until saving works again.
+  if (saving !== 'failed') set({ saving: 'saving' })
+  // Sending the same design twice is no conflict, and then the changes since can follow.
+  const sending = (sent ??= design)
+  keep()
   try {
-    const { version: saved } = await api.save(design, version)
+    const { version: saved } = await api.save(sending, version)
+    sent = null
+    wait = SOONEST
     const now = get()
-    if (now.design?.id !== design.id) return
-    set({ version: saved, saving: now.design === design ? 'saved' : 'waiting' })
+    if (now.design?.id !== sending.id) return
+    set({ version: saved, saving: now.design === sending ? 'saved' : 'waiting' })
+    if (now.design === sending) forget()
   } catch (error) {
-    set({ saving: error instanceof SaveConflict ? 'conflict' : 'failed' })
+    // `fetch` throws this when there was no answer.
+    if (!(error instanceof TypeError)) sent = null
+    if (error instanceof SaveConflict) return set({ saving: 'conflict' })
+    set({ saving: 'failed' })
+    clearTimeout(timer)
+    timer = window.setTimeout(save, wait)
+    wait = Math.min(wait * 2, LATEST)
   }
 }
 
-/** Saves any unsaved changes and waits until they are stored. */
-export async function flush() {
+async function save() {
   clearTimeout(timer)
-  if (get().saving === 'failed') set({ saving: 'waiting' })
   // A change made during a save needs another one.
-  while (running || get().saving === 'waiting') {
+  do {
     running ??= write().finally(() => {
       running = null
     })
     await running
-  }
+  } while (get().saving === 'waiting')
+}
+
+/** Saves any unsaved changes and waits until they are stored, or until that fails. */
+export async function flush() {
+  if (get().saving === 'failed') set({ saving: 'waiting' })
+  if (running || get().saving === 'waiting') await save()
 }
 
 function saveSoon() {
-  if (get().saving !== 'conflict') set({ saving: 'waiting' })
+  const { saving } = get()
+  if (saving === 'saved' || saving === 'saving') set({ saving: 'waiting' })
+  keep()
   clearTimeout(timer)
-  timer = window.setTimeout(flush, 500)
+  timer = window.setTimeout(save, 500)
 }
 
 window.addEventListener('pagehide', () => {
   const { design, version, saving } = get()
-  if (design && saving === 'waiting') void api.save(design, version, true).catch(() => {})
+  // Browsers refuse more than 64 KB here, which is about 200 pieces. `resume` has those changes the next time.
+  if (design && saving !== 'saved' && saving !== 'conflict') void api.save(design, version, true).catch(() => {})
 })
+window.addEventListener('online', () => get().saving === 'failed' && void save())
+
+// What is not saved yet is also kept in the browser, for when the page closes before it is.
+
+const unsaved = (id: string) => `unflat:unsaved:${id}`
+/** What this window kept last. Another window can have the same design open. */
+let kept = ''
+
+function keep() {
+  const { design, version } = get()
+  kept = JSON.stringify({ design, version, sent })
+  try {
+    localStorage.setItem(unsaved(design!.id), kept)
+  } catch {
+    // The browser has no room, or does not allow it. Saving does not need this.
+  }
+}
+
+function forget() {
+  const key = unsaved(get().design!.id)
+  if (localStorage.getItem(key) === kept) localStorage.removeItem(key)
+}
+
+/** Goes on with changes to this design that were not saved when the page closed. */
+function resume() {
+  const { design: saved, version } = get()
+  const text = localStorage.getItem(unsaved(saved!.id))
+  if (!text) return
+  kept = text
+  const old = JSON.parse(text) as { design: Design; version: number; sent: Design | null }
+  // Also puts the fields in the order that the server has them in.
+  const design = Design.safeParse(old.design).data
+  const same = (other: Design | null) => JSON.stringify(other && Design.safeParse(other).data) === JSON.stringify(saved)
+  if (!design || same(design)) return forget()
+  const designs = listed(design)
+  // Nobody else saved it since, if the version is still the same or is the one that got no answer.
+  if (version !== old.version && !(version === old.version + 1 && same(old.sent)))
+    return set({ design, designs, version: old.version, saving: 'conflict' })
+  set({ design, designs, past: [saved!], saving: 'waiting', notice: { text: 'Brought back changes that were not saved', undo } })
+  void save()
+}
 
 /** Loads a design, and the furniture too if the design has a piece that was added after this page opened. */
 async function fetchDesign(id: string) {
@@ -206,6 +273,7 @@ async function fetchDesign(id: string) {
 /** Loads the newest saved version, dropping the changes that could not be saved. */
 export async function reload() {
   const { design, version } = await fetchDesign(get().design!.id)
+  forget()
   show(design, version)
 }
 
@@ -234,6 +302,7 @@ const noticeKept = () => (get().notice?.undo === undo ? null : get().notice)
 
 function show(design: Design, version: number) {
   localStorage.setItem(LAST, design.id)
+  sent = null
   const designs = listed(design)
   set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, notice: noticeKept(), ...panelIn(design) })
   if (get().comments.some((c) => c.design !== design.id)) set({ comments: [] })
@@ -561,7 +630,9 @@ export async function openDesign(id: string) {
   if (get().design?.id === id) return
   const { design, version } = await fetchDesign(id)
   await flush()
-  if (turn === opening && get().saving === 'saved') show(design, version)
+  if (turn !== opening || get().saving !== 'saved') return
+  show(design, version)
+  resume()
 }
 
 export async function duplicateDesign(name: string) {
@@ -582,6 +653,7 @@ export async function duplicateDesign(name: string) {
   // The copy holds every change, so it can be opened even if the original could not be saved.
   opening++
   await flush()
+  forget()
   show(copy, version)
 }
 

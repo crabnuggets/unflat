@@ -58,7 +58,7 @@ it('gives the copy that a guest would get', async () => {
 it('saves a design once per version', async () => {
   const path = `/api/designs/${sampleDesign.id}`
   expect(await call('PUT', path, { design: sampleDesign, base: 1 })).toMatchObject({ status: 200, body: { version: 2 } })
-  expect((await call('PUT', path, { design: sampleDesign, base: 1 })).status).toBe(409)
+  expect((await call('PUT', path, { design: { ...sampleDesign, name: 'Other' }, base: 1 })).status).toBe(409)
   expect((await call('PUT', path, { design: { ...sampleDesign, spots: 'none' }, base: 2 })).status).toBe(400)
 })
 

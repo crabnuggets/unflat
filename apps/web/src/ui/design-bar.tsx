@@ -70,9 +70,9 @@ export function DesignBar() {
       )}
       {saving === 'failed' && (
         <p className="problems">
-          The last change is not saved. Check that Unflat is still running.{' '}
+          The last change is not saved yet. Check that Unflat is still running. It keeps trying, and keeps the change in this browser.{' '}
           <button type="button" className="link" onClick={flush}>
-            Try again
+            Try now
           </button>
         </p>
       )}
