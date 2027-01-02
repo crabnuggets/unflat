@@ -221,6 +221,51 @@ def boucle(size=2048, metres=0.34):
     write("boucle", colour, relief, metres, shade=0.76 + 0.24 * gap)
 
 
+def terry(size=2048, metres=0.24):
+    """Towelling: short loops of soft cotton in loose rows, which bunch up and lean every way."""
+    rng = np.random.default_rng(17)
+    dot = size / metres / 1000  # pixels in a mm
+    rows, columns = 150, 136
+    step_y, step_x = size / rows, size / columns
+    height, tone = np.zeros((size, size)), np.ones((size, size))
+    reach = int(2.1 * dot)
+    dy, dx = np.mgrid[-reach : reach + 1, -reach : reach + 1] / dot
+    loops = []
+    for _ in range(140):
+        # From above, a loop is a short bent bean of two twisted strands that rises at one end.
+        turn, long, wide = rng.uniform(0, 3.142), rng.uniform(0.6, 1.0), rng.uniform(0.36, 0.52)
+        u = (dx * np.cos(turn) + dy * np.sin(turn)) / long
+        v = (-dx * np.sin(turn) + dy * np.cos(turn) + rng.uniform(-0.6, 0.6) * u**2) / wide
+        body = np.sqrt(np.clip(1 - np.abs(u) ** 2.6 - v**2, 0, 1))
+        loops.append(np.where(body > 0, body * (0.8 + 0.2 * u * rng.choice([-1, 1])) + 0.07 * np.sin(u * 9 + v * 2.5) * body, 0))
+    # Two loops for each place, so that no backing shows. The second lies on the first.
+    lean = [cloud(rng, 256, 9) for _ in range(2)]
+    for layer in range(2):
+        order = [(r, c) for r in range(rows) for c in range(columns)]
+        rng.shuffle(order)
+        for r, c in order:
+            # Neighbours lean the same way, as a towel dries.
+            ly, lx = [k[r * 256 // rows, c * 256 // columns] * 0.3 for k in lean]
+            cy = int((r + 0.5 * layer + ly + rng.normal(0, 0.24)) * step_y)
+            cx = int((c + 0.5 * ((r + layer) % 2) + lx + rng.normal(0, 0.24)) * step_x)
+            spot = np.ix_((np.arange(-reach, reach + 1) + cy) % size, (np.arange(-reach, reach + 1) + cx) % size)
+            loop = loops[rng.integers(len(loops))]
+            rise = np.where(loop > 0, loop * rng.uniform(0.6, 1.05) + 0.3 * layer, 0)
+            new = rise > height[spot]
+            height[spot] = np.where(new, rise, height[spot])
+            tone[spot] = np.where(new, rng.normal(1, 0.016), tone[spot])
+    fuzz, fibre = cloud(rng, size, 1.0), cloud(rng, size, 2.2, 0.8)
+    soft = blur(height, 1.2)
+    # Clumps a few loops wide are what still shows from across a room.
+    clump = cloud(rng, size, 1.5 * dot) + 0.8 * cloud(rng, size, 3.5 * dot)
+    relief = (soft + 0.03 * fuzz + 0.03 * fibre + 0.2 * clump) * 0.0006
+    gap = np.clip((soft - 0.35) / 0.65, 0, 1)
+    tone = tone * (0.9 + 0.1 * gap) * (1 + 0.014 * fuzz + 0.014 * fibre + 0.012 * clump)
+    colour = (tone / tone.mean() * 0.95)[..., None] * np.ones(3)
+    colour *= 1 + (1 - tone / tone.mean())[..., None] * np.array([0.1, 0.03, -0.1])
+    write("terry", colour, relief, metres, shade=0.7 + 0.3 * gap)
+
+
 def paint(size=2048, metres=1.8):
     """Emulsion rolled on by hand over skimmed plaster: a fine stipple on a wall that is not quite flat."""
     rng = np.random.default_rng(5)
@@ -341,7 +386,7 @@ def planks(sources, size=2048, metres=2.28, rows=12):
 
 
 if __name__ == "__main__":
-    drawn, cut = [linen, wool, boucle, paint, paper], [oak, planks]
+    drawn, cut = [linen, wool, boucle, terry, paint, paper], [oak, planks]
     parser = argparse.ArgumentParser()
     parser.add_argument("names", nargs="*")
     parser.add_argument("--sources", type=Path)

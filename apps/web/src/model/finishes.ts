@@ -30,6 +30,7 @@ const finish = (
 const OAK = { texture: 'oak', tile: 1, relief: 0.6 }
 const LINEN = { texture: 'linen', tile: 0.6, relief: 1 }
 const BOUCLE = { texture: 'boucle', tile: 0.34, relief: 0.9 }
+const TERRY = { texture: 'terry', tile: 0.24, relief: 0.9 }
 const WOOL = { texture: 'wool', tile: 0.64, relief: 1, deep: 0.006 }
 const JUTE = { texture: 'jute', tile: 0.27, relief: 1 }
 const PLASTER = { texture: 'plaster', tile: 3.2, relief: 0.35 }
@@ -55,6 +56,7 @@ export const FINISHES: Finish[] = [
   finish('linen-sage', 'Sage linen', 'Fabric', '#b3baa4', 0.95, LINEN),
   finish('linen-clay', 'Clay linen', 'Fabric', '#cda58a', 0.95, LINEN),
   finish('boucle-cream', 'Cream bouclé', 'Fabric', '#f3ecdf', 1, BOUCLE),
+  finish('terry-white', 'White terry', 'Fabric', '#f6f2ea', 1, TERRY),
   finish('wool-grey', 'Grey wool', 'Fabric', '#c8c5bf', 1, WOOL),
   finish('wool-cream', 'Cream wool', 'Fabric', '#f0e9da', 1, WOOL),
   finish('jute', 'Jute', 'Fabric', '#d6bd95', 1, JUTE),

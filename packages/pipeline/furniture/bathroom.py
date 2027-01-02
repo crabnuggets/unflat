@@ -2,8 +2,11 @@
 
 import math
 
-from kit import cylinder, furniture, lathe, rounded_rect, slab, slot, tube
-from furniture._shapes import cell, drape, extrude_x, loft, pipe, rounded
+from mathutils import Vector, noise
+
+from furniture._forms import follow, skin
+from furniture._shapes import cell, extrude_x, loft, pipe, rounded
+from kit import cylinder, furniture, lathe, place, rounded_rect, slab, slot, tube
 
 
 def porcelain(part="ceramic"):
@@ -333,20 +336,93 @@ def shower_set(item):
 # --- Storage ---------------------------------------------------------------------------------
 
 
+def hung_towel(name, width, at, rod, hang, material):
+    """A terry towel folded in half lengthwise and hung over a rod along X. `at` is the middle of the rod.
+
+    `hang` is the drop in front and behind. The fold is on the left, so both layers show on the right.
+    """
+    pile, band, hem = 2.9, 1.9, 2.1  # half the thickness of the cloth
+    apart = pile + 0.1
+    bend = rod + apart + pile
+
+    def wander(a, b, c=0):
+        return noise.noise(Vector((a + 7.3, b + 12.4, c + 4.4)))
+
+    def half(d):
+        """Half the thickness `d` mm from a hem: a flat hem with a round edge, pile, a woven band, and pile again."""
+        for end, before, after in ((7.5, hem, pile), (18.5, pile, band), (31, band, pile)):
+            if d < end + 0.5:
+                thick = before + (after - before) * max(0, d - end + 0.5)
+                return thick if d >= hem else thick * math.sqrt(1 - (1 - d / hem) ** 2)
+        return pile
+
+    # Once round both layers, as (place along the cloth, point, way out): in from the right, round the fold and back.
+    flat = width - apart
+    turn = math.pi * apart
+    full = 2 * flat + turn
+    # The open edges are round. The two sides that lie on each other are never seen, so they need fewer points.
+    path = [(full * i / 140, 0) for i in range(141)] + [(full, math.pi * i / 6) for i in range(1, 6)]
+    hidden = [flat * i / 18 for i in range(19)]
+    hidden = [*hidden, *(flat + turn * i / 6 for i in range(1, 6)), *(full - u for u in hidden[::-1])]
+    path += [(u, math.pi) for u in hidden[::-1]] + [(0, math.pi * i / 6) for i in range(7, 12)]
+    section = []
+    for u, lean in path:
+        a = min(max(u - flat, 0), turn) / apart
+        point = (flat - u if u < flat else max(0, u - flat - turn) - apart * math.sin(a), apart * math.cos(a))
+        section.append((u, point, (-math.sin(a + lean), math.cos(a + lean))))
+
+    # Down the cloth, as distances from the front hem, closer together where its thickness changes.
+    front, back = hang
+    over = front + math.pi * bend
+    steps = [0, 0.1, 0.4, 1, 2.1, 4.5, 7, 7.5, 8, 10.5, 13, 15.5, 18, 18.5, 19, 22, 25, 28, 30.5, 31, 31.5]
+    down = [*steps, *(34 + (front - 34) * i / 20 for i in range(20)), *(front + (over - front) * i / 18 for i in range(19))]
+    down += [over + back - d for d in (*(34 + (back - 34) * i / 14 for i in range(13, -1, -1)), *steps[::-1])]
+
+    rings, flat_rings, thread, last = [], [], 0, 0
+    for s in down:
+        side = -1 if s < front else 1 if s > over else 0
+        d = {-1: s, 0: front, 1: over + back - s}[side]
+        drop = front if side < 0 else back
+        angle = (min(max(s, front), over) - front) / bend
+        fall = 1 - d / drop if side else 0
+        thick = half(d)
+        # Loops squeezed this close together look like the fine ribs of a woven band.
+        thread += (s - last) * (4 if thick < 2.5 else 1 if side else 1 + (apart + pile) / bend)
+        last = s
+        ring = []
+        for u, (x, deep), way in section:
+            inner, share = u > full / 2, max(0, x / flat)
+            body = thick * (1 + 0.16 * wander(u / 5.5, s / 5.5)) if thick == pile else thick
+            x += body * way[0]
+            deep += body * way[1]
+            # No edge hangs quite straight, and the layers do not quite meet.
+            x += (1 - share) * 3 * wander(s / 38, 11) + share * (3 * wander(s / 38, 23 + 9 * inner) - 3.5 * inner)
+            deep += (-1 if inner else 1) * share**2 * fall * 1.6 * (1 + wander(s / 30, 5))
+            # Thick cloth stands off the rod below the fold, then sways further out towards the hem.
+            deep += 2.2 * math.sin(math.pi * fall**0.7) ** 2
+            deep += 11 * fall * wander(x / 58, fall * 0.7, side) + 2.4 * min(1, 0.35 + 2 * fall) * wander(x / 23, s / 27, 3)
+            deep += (2 if inner else 5) * fall**2.5 * math.exp(-max(0, flat - x) / 20)
+            # The hems hang a little askew, and the layer inside shows below the one in front of it.
+            slip = (u / full - 0.5) * 9 + 4 * wander(u / 41, side * 4)
+            low = (drop - side * slip) * fall
+            ring.append((x - width / 2, -(bend + deep) * math.cos(angle), (bend + deep) * math.sin(angle) - low))
+        rings.append(ring)
+        flat_rings.append([(thread, x + pile * out, deep + pile * up) for _, (x, deep), (out, up) in section])
+    return place(follow(skin(name, rings, material, caps=False, angle=180), flat_rings), at)
+
+
 @furniture(id="towel-rail-oak", name="Towel rail, oak", size=(600, 90, 120), fits=["towel-rail"], note="Oak rail with a small folded towel.", **ON_WALL)
 def towel_rail(item):
     w, d, h = item.size
-    wood, cloth, metal = slot("rail", "oak-light"), slot("towel", "linen-white"), slot("metal", "metal-black")
-    r, thick = 11, 7
-    y, z = -d + r + thick + 3, h - r - thick
+    wood, cloth, metal = slot("rail", "oak-light"), slot("towel", "terry-white"), slot("metal", "metal-black")
+    r = 11
+    y, z = -d + 29, h - 23.3
     cylinder("rail", r, w, (0, y, z - w / 2), wood, rot=(0, 90, 0), edge=3, sides=32, grain="z")
     for s in (-1, 1):
         x = s * (w / 2 - 50)
         lathe(f"rose{s}", [(17, 0), (17, 4), (15, 6), (7, 7), (7, -y), (0, -y)], (x, 0, z), metal, sides=32, rot=(90, 0, 0))
         lathe(f"collar{s}", [(r, -7), (r + 3, -6), (r + 3, 6), (r, 7)], (x, y, z), metal, sides=32, rot=(0, 90, 0))
-    # A hand towel folded in three, so two thinner layers show inside the outer one.
-    drape("towel", 210, (-70, y, z), r + thick / 2, (z, z - 10), cloth, thick=thick, ripple=3, folds=1)
-    drape("towel-inner", 200, (-70, y, z), r + 0.5, (z - 6, z - 18), cloth, thick=3, ripple=1, folds=1)
+    hung_towel("towel", 210, (-70, y, z), r, (90.5, 74), cloth)
 
 
 def rolled_towel(name, at, radius, length, material):
