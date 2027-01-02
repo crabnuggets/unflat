@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three'
 import { boxOf, type Placed, treeOver } from './geometry.ts'
+import type { Pressing } from './pressed.ts'
 import cleanCode from './clean.wgsl?raw'
 import showCode from './show.wgsl?raw'
 import type { Sky } from './sky.ts'
@@ -22,6 +23,8 @@ export interface Look {
   through: number
   /** Metres between the top and the bottom of the texture's surface, or 0 if it is as good as flat. */
   deep: number
+  /** For a pile with furniture standing in it: from world x and z to where `Pressing` says how far it is pressed down. */
+  press?: [number, number, number, number]
   kind: 'plain' | 'glass' | 'bulb' | 'wood'
 }
 
@@ -45,6 +48,7 @@ export interface Model {
   pieces: { placed: Placed; looks: Look[]; lamp: number }[]
   windows: Pane[]
   bulbs: Bulb[]
+  pressing: Pressing
 }
 
 export interface Eye {
@@ -136,6 +140,7 @@ export class Tracer {
   private layers = { names: '', colors: null as GPUTexture | null, reliefs: null as GPUTexture | null, surfaces: null as GPUTexture | null }
   private readonly scene = new ArrayBuffer(SCENE_BYTES)
   private estate: GPUTexture[] = []
+  private pressed?: GPUTexture
 
   static async create(canvas: HTMLCanvasElement) {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })
@@ -289,7 +294,7 @@ export class Tracer {
     this.device.queue.submit([encoder.finish()])
   }
 
-  async setModel({ pieces, windows, bulbs }: Model, textureSize: number) {
+  async setModel({ pieces, windows, bulbs, pressing }: Model, textureSize: number) {
     const names = [...new Set(pieces.flatMap((p) => p.looks.flatMap((l) => l.texture ?? [])))].sort()
     await this.textures(names, textureSize)
 
@@ -317,7 +322,7 @@ export class Tracer {
       Math.max(
         1,
         pieces.reduce((n, p) => n + p.looks.length, 0),
-      ) * 12,
+      ) * 16,
     )
     const lookWords = new Uint32Array(looks.buffer)
     const lookInts = new Int32Array(looks.buffer)
@@ -333,9 +338,12 @@ export class Tracer {
       tableWords.set([at.nodes, at.faces, look], i * 16 + 12)
       tableInts[i * 16 + 15] = lamp
       own.forEach((l) => {
-        looks.set([...l.color, l.rough, l.metal, l.relief, 0, l.repeat, l.fuzz, l.through, 0, l.deep], look * 12)
-        lookInts[look * 12 + 6] = l.texture ? names.indexOf(l.texture) : -1
-        lookWords[look * 12 + 10] = KINDS[l.kind]
+        looks.set(
+          [...l.color, l.rough, l.metal, l.relief, 0, l.repeat, l.fuzz, l.through, 0, l.deep, ...(l.press ?? [0, 0, 0, 0])],
+          look * 16,
+        )
+        lookInts[look * 16 + 6] = l.texture ? names.indexOf(l.texture) : -1
+        lookWords[look * 16 + 10] = KINDS[l.kind]
         look++
       })
       if (lamp < 0 || !own.some((l) => l.through > 0)) return
@@ -377,6 +385,17 @@ export class Tracer {
     this.setWindows(windows)
     new Uint32Array(this.scene)[35] = bulbs.length
 
+    this.pressed?.destroy()
+    this.pressed = this.device.createTexture({
+      size: [pressing.width, pressing.height],
+      format: 'r8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    })
+    this.device.queue.writeTexture({ texture: this.pressed }, pressing.data, { bytesPerRow: pressing.width }, [
+      pressing.width,
+      pressing.height,
+    ])
+
     for (const b of this.model?.buffers ?? []) b.destroy()
     const buffers = [nodeData, corners, surface, table, looks, lampData, shadeData].map((d) => this.buffer(d))
     const views = [this.layers.colors, this.layers.reliefs, this.layers.surfaces].map((t) => t!.createView({ dimension: '2d-array' }))
@@ -390,6 +409,7 @@ export class Tracer {
           ...views.map((resource, i) => ({ binding: i + 8, resource })),
           { binding: 11, resource: this.wrap },
           ...this.estate.map((t, i) => ({ binding: i + 12, resource: t.createView() })),
+          { binding: 15, resource: this.pressed.createView() },
         ],
       }),
     }

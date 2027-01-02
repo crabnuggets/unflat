@@ -427,8 +427,8 @@ def sideboard_oak(item):
 # --- Rugs ------------------------------------------------------------------------------------
 
 
-def _whipped(name, outline, radius, material, pitch=8.5, sides=8, steps=4):
-    """Yarn wound over the edge of a rug, following a closed outline of (x, y) points in mm."""
+def _whipped(name, outline, radius, material, pitch=8.5, sides=8, steps=4, lift=lambda x, y: 0):
+    """Yarn wound over the edge of a rug, following a closed outline of (x, y) points in mm. `lift` raises it off the floor."""
     spots, carried = [], 0.0
     loop = [*outline, outline[0]]
     total = sum(math.dist(a, b) for a, b in zip(loop, loop[1:]))
@@ -447,14 +447,14 @@ def _whipped(name, outline, radius, material, pitch=8.5, sides=8, steps=4):
     fat = [rng.uniform(0.92, 1.08) for _ in range(count // steps + 1)]
     rings = []
     for i, (x, y, nx, ny) in enumerate(spots):
-        ring = []
+        ring, raised = [], lift(x, y)
         for k in range(sides):
             turn = 2 * math.pi * k / sides
             # The yarn leans as it goes over, so its ridges run on a slant.
             wind = (i / steps + k / sides * 0.6) % 1
             r = radius * (0.8 + 0.24 * math.sin(math.pi * wind)) * fat[i // steps]
             out, up = r * math.cos(turn), radius + r * 1.05 * math.sin(turn)
-            ring.append(bm.verts.new((mm(x + nx * out), mm(y + ny * out), mm(max(up, 0)))))
+            ring.append(bm.verts.new((mm(x + nx * out), mm(y + ny * out), mm(max(up, 0) + raised))))
         rings.append(ring)
     for i in range(len(rings)):
         a, b = rings[i], rings[(i + 1) % len(rings)]
@@ -479,15 +479,24 @@ def _whipped(name, outline, radius, material, pitch=8.5, sides=8, steps=4):
 def rug_wool_cream(item):
     w, d, h = item.size
     pile, border = slot("rug", "wool-cream"), slot("border", "wool-cream")
-    corner, edge = 34, 5.5
-    # Loops stand a little higher in some places than others, as they do once a rug has been walked on.
+    corner, edge = 34, 4.5
     wide, deep = w / 2 - edge, d / 2 - edge
     across, down = 150, 104
 
     def wander(x, y):
         # A woven rug is never cut quite square, and its sides give a little where people step.
-        pull = [4 + 7 * noise.noise(Vector((n * 0.0032, side, 4.4))) + 2 * noise.noise(Vector((n * 0.013, side, 7.1))) for n, side in ((y, x > 0), (x, y > 0))]
-        return x - math.copysign(max(0, pull[0]) * abs(x / wide) ** 6, x), y - math.copysign(max(0, pull[1]) * abs(y / deep) ** 6, y)
+        pull = [9 + 11 * noise.noise(Vector((n * 0.002, side, 4.4))) + 3 * noise.noise(Vector((n * 0.011, side, 7.1))) for n, side in ((y, x > 0), (x, y > 0))]
+        return x - math.copysign(max(0, pull[0]) * abs(x / wide) ** 4, x), y - math.copysign(max(0, pull[1]) * abs(y / deep) ** 4, y)
+
+    # The locked height includes these, so the pile lies lower to leave room for them.
+    ripple, curl = 2.2, 4.0
+
+    def lift(x, y):
+        # A ripple left where the rug was pushed, fading out across it, and one corner that has curled up.
+        across_rug = (x + 0.36 * wide - 0.14 * y - 40 * math.sin(y / deep * 1.6)) / 60
+        wave = ripple * math.exp(-across_rug * across_rug) * (0.6 + 0.4 * math.sin(y / deep * 1.3 + 0.4))
+        off = math.hypot(wide - x, deep - y) / 260
+        return wave + curl * max(0, 1 - off) ** 2.2
 
     bm = bmesh.new()
     grid = []
@@ -502,9 +511,11 @@ def rug_wool_cream(item):
             rim = min(wide - abs(x), deep - abs(y))
             at = Vector((x, y, 0))
             x, y = wander(x, y)
-            z = h - 1.1 + 1.0 * noise.noise(at * 0.004) + 0.6 * noise.noise(at * 0.021 + Vector((9, 0, 0)))
-            z -= 4.5 * math.exp(-rim / 5)
-            row.append(bm.verts.new((mm(x), mm(y), mm(z))))
+            # Loops stand a little higher in some places than others, as they do once a rug has been walked on.
+            z = h - 2.5 + 0.8 * noise.noise(at * 0.004) + 0.35 * noise.noise(at * 0.021 + Vector((9, 0, 0)))
+            # The pile wears thinner towards the edge, then rolls down into the binding.
+            z -= 1.5 * (1 - min(1, rim / 110)) ** 2 + 4 * math.exp(-rim / 5)
+            row.append(bm.verts.new((mm(x), mm(y), mm(z + lift(x, y)))))
         grid.append(row)
     for j in range(down):
         for i in range(across):
@@ -518,7 +529,7 @@ def rug_wool_cream(item):
     for a, b in zip(square, [*square[1:], square[0]]):
         parts = max(1, round(math.dist(a, b) / 25))
         outline += [wander(a[0] + (b[0] - a[0]) * i / parts, a[1] + (b[1] - a[1]) * i / parts) for i in range(parts)]
-    _whipped("edge", outline, edge, border)
+    _whipped("edge", outline, edge, border, lift=lift)
     fit(item)
 
 

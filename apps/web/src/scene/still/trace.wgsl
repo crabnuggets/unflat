@@ -9,6 +9,8 @@ struct Look {
   metal: f32, relief: f32, layer: i32, repeat: f32,
   // `fuzz` is the soft edge of cloth, `through` the share of light that paper lets pass, `deep` how thick a pile is.
   fuzz: f32, through: f32, kind: u32, deep: f32,
+  /** From world x and z to `pressed`, or all 0 when nothing stands in this pile. */
+  press: vec4f,
 }
 struct Window { middle: vec4f, across: vec4f, up: vec4f, inward: vec4f }
 struct Lamp { at: vec3f, radius: f32, power: vec3f, area: f32, first: u32, count: u32, through: f32, pad: f32 }
@@ -32,6 +34,8 @@ const GLASS = 1u;
 const BULB = 2u;
 const WOOD = 3u;
 const PI = 3.14159265;
+/** How far legs press a pile down beside them, in metres. */
+const PRESSED = 0.004;
 const FAR = 1e9;
 
 @group(0) @binding(0) var<uniform> scene: Scene;
@@ -53,6 +57,8 @@ const FAR = 1e9;
 @group(0) @binding(13) var estate_lights: texture_2d<f32>;
 // How many times as bright as `estate` the sun makes each spot, over 8.
 @group(0) @binding(14) var estate_sunny: texture_2d<f32>;
+// How far furniture presses down each rug's pile around its legs, from 0 to 1. See pressed.ts.
+@group(0) @binding(15) var pressed: texture_2d<f32>;
 @group(1) @binding(0) var<storage, read_write> light: array<vec4f>;
 @group(1) @binding(1) var<storage, read_write> guide: array<vec4f>;
 // Light leaving each small patch of the room, averaged over many paths: a key, how many paths, then the sum.
@@ -286,24 +292,45 @@ fn surface(hit: Hit, start: vec3f, way: vec3f, cone: f32) -> Surface {
     let size = f32(textureDimensions(colors).x);
     // Not made coarser for a slanting view: a pixel is sampled hundreds of times, which blends the long way by itself.
     let level = max(log2(cone * look.repeat * size) - 1.0, 0.0);
+    // Legs press the loops around them down and flat. The dip is at most this deep, in metres.
+    var press = 0.0;
+    var dip = vec2f(0.0);
+    if (look.deep > 0.0 && look.press.x > 0.0) {
+      let here = s.at.xz * look.press.xy + look.press.zw;
+      let texel = 1.0 / vec2f(textureDimensions(pressed));
+      press = textureSampleLevel(pressed, wrap, here, 0.0).r;
+      if (press > 0.002) {
+        let across = textureSampleLevel(pressed, wrap, here + vec2f(texel.x, 0.0), 0.0).r - textureSampleLevel(pressed, wrap, here - vec2f(texel.x, 0.0), 0.0).r;
+        let along = textureSampleLevel(pressed, wrap, here + vec2f(0.0, texel.y), 0.0).r - textureSampleLevel(pressed, wrap, here - vec2f(0.0, texel.y), 0.0).r;
+        dip = vec2f(across * look.press.x / texel.x, along * look.press.y / texel.y) * 0.5 * PRESSED;
+      }
+    }
+    let into = max(-dot(way, s.normal), 0.18);
     if (look.deep > 0.0 && mapped && level < 2.5) {
       // Up close a loop of wool hides what is behind it, so follow the ray down into the pile.
-      let into = max(-dot(way, s.normal), 0.18);
       let slide = vec2f(dot(way, t) / dot(t, t), dot(way, bt) / dot(bt, bt)) / into * look.deep * look.repeat;
+      // Where the pile is pressed, the loops start lower and stand less proud of each other.
+      let start = press * PRESSED / look.deep;
+      let stand = 1.0 - 0.5 * press;
+      let march = slide * stand;
+      uv += slide * start;
       var last = 0.0;
       var above = 1.0;
       for (var i = 1; i <= 20; i++) {
         let down = f32(i) / 20.0;
-        let gap = 1.0 - down - textureSampleLevel(surfaces, wrap, uv + slide * down, look.layer, level).b;
+        let gap = 1.0 - down - textureSampleLevel(surfaces, wrap, uv + march * down, look.layer, level).b;
         if (gap <= 0.0) {
           let met = mix(last, down, above / max(above - gap, 1e-4));
-          uv += slide * met;
-          s.sunk = look.deep * met / into;
+          uv += march * met;
+          s.sunk = look.deep * stand * met / into;
           break;
         }
         last = down;
         above = gap;
       }
+      s.sunk += PRESSED * press / into;
+    } else if (press > 0.0) {
+      s.sunk = PRESSED * press / into;
     }
     if (look.deep > 0.0) {
       // Feet and the vacuum cleaner push a pile about, so it catches the light in patches.
@@ -315,11 +342,14 @@ fn surface(hit: Hit, start: vec3f, way: vec3f, cone: f32) -> Surface {
     // The map says where a finish is duller or shinier than its own roughness.
     s.rough = clamp(s.rough * more.g * 2.0, 0.03, 1.0);
     s.color *= mix(1.0, more.r, 0.6);
+    // The sides of the dip face the leg, and the flattened loops catch the light less.
+    s.normal = normalize(s.normal + vec3f(dip.x, 0.0, dip.y));
+    s.color *= 1.0 - 0.06 * press;
     if (look.relief > 0.0 && mapped) {
       let side = normalize(t - s.normal * dot(t, s.normal));
       let other = normalize(bt - s.normal * dot(bt, s.normal) - side * dot(bt, side));
       var n = textureSampleLevel(reliefs, wrap, uv, look.layer, level).xyz * 2.0 - 1.0;
-      n = vec3f(n.xy * look.relief, max(n.z, 0.1));
+      n = vec3f(n.xy * look.relief * (1.0 - 0.5 * press), max(n.z, 0.1));
       s.normal = normalize(side * n.x + other * n.y + s.normal * n.z);
     }
   }

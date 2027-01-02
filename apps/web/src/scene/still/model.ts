@@ -6,7 +6,8 @@ import { itemOf, roomAt } from '../../model/layout.ts'
 import type { Design, Flat } from '../../model/schema.ts'
 import { useStore } from '../../state/store.ts'
 import { spotNodeId } from '../build-scene.ts'
-import type { Placed } from './geometry.ts'
+import { boxOf, type Placed } from './geometry.ts'
+import { pressing, type Rug } from './pressed.ts'
 import type { Look, Model, Pane } from './tracer.ts'
 
 /** Warm white, about 2700 K, with a brightness of 1. */
@@ -58,15 +59,68 @@ function lookOf(material: Material, piece: Placed): Look {
   }
 }
 
+/** The triangles of a piece in world space, nine numbers each. */
+function worldTriangles({ shape, matrix }: Placed) {
+  const c = shape.corners
+  const m = matrix.elements
+  const out = new Float32Array((c.length / 12) * 9)
+  for (let t = 0, o = 0; t < c.length; t += 12, o += 9)
+    for (let r = 0; r < 3; r++) {
+      const p = m[r]! * c[t]! + m[r + 4]! * c[t + 1]! + m[r + 8]! * c[t + 2]! + m[r + 12]!
+      out[o + r] = p
+      out[o + 3 + r] = p + m[r]! * c[t + 4]! + m[r + 4]! * c[t + 5]! + m[r + 8]! * c[t + 6]!
+      out[o + 6 + r] = p + m[r]! * c[t + 8]! + m[r + 4]! * c[t + 9]! + m[r + 8]! * c[t + 10]!
+    }
+  return out
+}
+
+/** Finds the furniture standing in each rug, so the tracer can press its pile down around the legs. */
+function pressRugs(pieces: Model['pieces'], spots: Map<Object3D, string>) {
+  const spotOf = (object: Object3D | null): string | undefined => (object ? (spots.get(object) ?? spotOf(object.parent)) : undefined)
+  // A sofa can wear wool too, so only a thin piece counts as a rug.
+  const rugs = pieces.filter((p) => {
+    const { low, high } = boxOf(p.placed)
+    return p.looks.some((l) => l.deep > 0) && high.y - low.y < 0.05
+  })
+  const standing = pieces.map((p) => ({ piece: p, spot: spotOf(p.placed.mesh), box: boxOf(p.placed) }))
+  const found: Rug[] = rugs.map((rug) => {
+    const { low, high } = boxOf(rug.placed)
+    const spot = spotOf(rug.placed.mesh)
+    const inside = standing.filter(
+      (s) =>
+        s.spot !== undefined &&
+        s.spot !== spot &&
+        s.box.low.y < high.y &&
+        s.box.high.y > low.y &&
+        s.box.low.x < high.x &&
+        s.box.high.x > low.x &&
+        s.box.low.z < high.z &&
+        s.box.high.z > low.z,
+    )
+    const parts = inside.map((s) => worldTriangles(s.piece.placed))
+    const triangles = new Float32Array(parts.reduce((n, a) => n + a.length, 0))
+    parts.reduce((at, a) => (triangles.set(a, at), at + a.length), 0)
+    return { low: low.toArray(), high: high.toArray(), triangles }
+  })
+  const pressed = pressing(found)
+  rugs.forEach((rug, i) => {
+    const map = pressed.maps[i]
+    if (map) for (const look of rug.looks) if (look.deep > 0) look.press = map
+  })
+  return pressed
+}
+
 /** What the tracer needs to know about the flat, read from Pascal's scene and the design. */
 export function modelOf(pieces: Placed[], flat: Flat, design: Design): Model {
   const items = useStore.getState().items
   const lit = useInteractive.getState().items
   const lamps = new Map<Object3D, number>()
+  const spots = new Map<Object3D, string>()
   const bulbs: Model['bulbs'] = []
   for (const spot of design.spots) {
     const item = itemOf(spot, items)
     const object = sceneRegistry.nodes.get(spotNodeId(spot.id))
+    if (object && !spot.hidden) spots.set(object, spot.id)
     if (!item?.light || spot.hidden || !object || !lit[spotNodeId(spot.id)]?.controlValues[0]) continue
     const [x, y, z] = item.light
     const lumens = spot.kind === 'pendant' ? 900 : item.mount === 'ceiling' ? 1500 : 550
@@ -79,9 +133,6 @@ export function modelOf(pieces: Placed[], flat: Flat, design: Design): Model {
     })
   }
   const lampOf = (object: Object3D | null): number => (object ? (lamps.get(object) ?? lampOf(object.parent)) : -1)
-  return {
-    pieces: pieces.map((p) => ({ placed: p, looks: p.materials.map((m) => lookOf(m, p)), lamp: lampOf(p.mesh) })),
-    windows: windowsOf(flat),
-    bulbs,
-  }
+  const placed = pieces.map((p) => ({ placed: p, looks: p.materials.map((m) => lookOf(m, p)), lamp: lampOf(p.mesh) }))
+  return { pieces: placed, windows: windowsOf(flat), bulbs, pressing: pressRugs(placed, spots) }
 }
