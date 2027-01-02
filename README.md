@@ -64,8 +64,20 @@ Then restart Unflat, open the menu on a design's name and choose **Share**. Pres
 - Guests keep seeing the same copy until you press **Update**.
 - Walking around needs a computer. A phone shows Overview and Plan.
 - **Stop sharing** deletes the copy, its comments and the models that only it used. Comments you have not read are collected first. Cloudflare keeps older versions of the database for 7 days, and a page that a guest has open stays open.
-- After you update Unflat, run `pnpm build` and `pnpm cloud` again, and restart it. Until then, guests keep the old page, and the Share panel says so. Then press Update on each design you share.
+- After you update Unflat, run `pnpm build` and `pnpm cloud` again, and restart it. Until then, guests keep the old page, and the Share panel says so. It also says when a design needs an Update to keep working.
 - `data/cloud.json` holds the key to all this. `pnpm export` leaves it out. If you lose it, run `pnpm cloud` again.
+
+### Let GitHub update the guest page
+
+If you keep Unflat in your own GitHub repository, GitHub can give guests each change on `main` by itself. Your computer does not have to be on, and can stay on an older version. Share a design from your computer first, because this only replaces a page that is there.
+
+1. In Cloudflare, open [Account API tokens](https://dash.cloudflare.com/?to=/:account/api-tokens) and create a token. Set its scope to **Specified Workers**, choose `unflat`, and give it the role **Editor**.
+2. In the settings of your repository, add an environment called `cloudflare`, and allow only the branch `main` to deploy to it. Give it two secrets: the token as `CLOUDFLARE_API_TOKEN`, and your [account ID](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/) as `CLOUDFLARE_ACCOUNT_ID`.
+3. Add a repository variable `DEPLOY_GUEST_PAGE` with the value `true`.
+
+The key in `data/cloud.json` stays on your computer. But whoever can change `main` can then change what your guests see, and could read what you share.
+
+Now and then a version cannot work with what you shared before. GitHub leaves that one to you: its run fails, guests keep the page they have, and the message says what to run on your computer.
 
 ### Comments from guests
 

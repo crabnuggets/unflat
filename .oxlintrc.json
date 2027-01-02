@@ -58,7 +58,7 @@
   "overrides": [
     {
       // Commands, which print to the terminal.
-      "files": ["apps/web/server/{start,export,load}.ts", "apps/web/cloud/deploy.ts"],
+      "files": ["apps/web/server/{start,export,load}.ts", "apps/web/cloud/{deploy,deploy-from-github}.ts"],
       "rules": { "eslint/no-console": "off" }
     },
     {

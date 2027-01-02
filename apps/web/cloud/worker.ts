@@ -12,6 +12,10 @@ export interface Env {
   OWNER: string
   /** The fingerprint of the build that this Worker and its page came from. */
   BUILD: string
+  /** `FORMAT` in `server/sharing.ts`, as it was for that build. */
+  FORMAT: string
+  /** When the code of that build was last changed, in seconds. */
+  CODE_TIME: string
 }
 
 export interface CloudGuest {
@@ -27,7 +31,7 @@ export interface CloudShare {
   design: string
   name: string
   version: number
-  build: string
+  format: number
   updatedAt: string
 }
 
@@ -58,6 +62,8 @@ export type OwnMessage = Pick<CloudMessage, 'id' | 'comment' | 'body' | 'at' | '
 /** What the owner's computer gets to see. */
 export interface CloudState {
   build: string
+  format: number
+  codeTime: number
   guests: CloudGuest[]
   shares: CloudShare[]
   messages: CloudMessage[]
@@ -67,7 +73,7 @@ export interface CloudState {
 export interface About {
   name: string
   version: number
-  build: string
+  format: number
   files: string[]
   answers: { id: string; answer: string }[]
 }
@@ -79,11 +85,13 @@ export interface Me {
   designs: { id: string; name: string; updatedAt: string }[]
 }
 
+/** Only `pnpm cloud` makes these, so GitHub must not deploy a change to them: raise `FORMAT`. */
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS guests (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, opened_at TEXT
   )`,
   // Guests know a share by its own ID, because a design's ID can hold an old name of the design.
+  // `build` holds the format of the copy. Before there were formats, a copy had to come from the same build.
   `CREATE TABLE IF NOT EXISTS shares (
     design TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, version INTEGER NOT NULL,
     build TEXT NOT NULL, copy TEXT NOT NULL, updated_at TEXT NOT NULL
@@ -279,13 +287,15 @@ async function state(env: Env) {
   const [guests, access, shares, messages] = await Promise.all([
     rows<Omit<CloudGuest, 'designs'>>('SELECT id, name, token, opened_at AS openedAt FROM guests ORDER BY created_at, id'),
     rows<{ guest: string; design: string }>('SELECT guest, design FROM access'),
-    rows<CloudShare>('SELECT design, name, version, build, updated_at AS updatedAt FROM shares ORDER BY name'),
+    rows<CloudShare>('SELECT design, name, version, CAST(build AS INTEGER) AS format, updated_at AS updatedAt FROM shares ORDER BY name'),
     rows<CloudMessage>(
       'SELECT messages.id, design, name AS guest, comment, body, at, answer FROM messages JOIN guests ON guests.id = guest ORDER BY at',
     ),
   ])
   return json({
     build: env.BUILD,
+    format: Number(env.FORMAT),
+    codeTime: Number(env.CODE_TIME),
     guests: guests.map((g) => ({ ...g, designs: access.filter((a) => a.guest === g.id).map((a) => a.design) })),
     shares,
     messages,
@@ -304,14 +314,14 @@ async function tidy(env: Env) {
 async function share(design: string, request: Request, env: Env) {
   const body = await request.text()
   const line = body.indexOf('\n')
-  const { name, version, build, files, answers } = JSON.parse(body.slice(0, line)) as About
+  const { name, version, format, files, answers } = JSON.parse(body.slice(0, line)) as About
   try {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO shares (design, id, name, version, build, copy, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (design) DO UPDATE SET name = excluded.name, version = excluded.version, build = excluded.build,
            copy = excluded.copy, updated_at = excluded.updated_at`,
-      ).bind(design, crypto.randomUUID(), name, version, build, body.slice(line + 1), now()),
+      ).bind(design, crypto.randomUUID(), name, version, String(format), body.slice(line + 1), now()),
       env.DB.prepare('DELETE FROM uses WHERE design = ?').bind(design),
       env.DB.prepare('INSERT INTO uses (design, file) SELECT ?, value FROM json_each(?)').bind(design, JSON.stringify(files)),
       env.DB.prepare(

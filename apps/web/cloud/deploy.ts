@@ -1,7 +1,5 @@
-import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -10,12 +8,14 @@ import { parseArgs } from 'node:util'
 import { dataDir } from '../server/data-dir.ts'
 import { openStorage } from '../server/open.ts'
 import { sampleDesign, sampleFlat } from '../server/sample.ts'
-import { builtNow, bundle, ownersOwn, Settings, settingsFile, Sharing } from '../server/sharing.ts'
+import { builtNow, ownersOwn, Settings, settingsFile, Sharing } from '../server/sharing.ts'
 import { snapshot } from '../src/model/snapshot.ts'
 import type { CloudState } from './worker.ts'
+import { config, configure, done, wrangler } from './wrangler.ts'
 
 // `pnpm cloud` puts the guest page on the owner's Cloudflare account. The first time, it also sets it up.
 // `pnpm cloud --local` runs the same thing on this computer, for trying out changes to it.
+// After that, `deploy-from-github.ts` can replace the page for every change on `main`.
 
 const LOCAL_PORT = 8788
 /** The design that a first setup shares, so that the first thing on Cloudflare is not someone's home. */
@@ -31,7 +31,7 @@ const { local } = values
 if (local && !process.env.UNFLAT_DATA) stop('Set UNFLAT_DATA to a temporary folder first, so that your own data is not used.')
 if (!local && !ownersOwn())
   stop('Only the main checkout can change what guests see, and only with UNFLAT_DATA unset. For a trial, add --local.')
-const build = builtNow() ?? stop('Build the app first: pnpm build')
+const built = builtNow() ?? stop('Build the app first: pnpm build')
 
 const dir = dataDir()
 const file = settingsFile(dir)
@@ -46,31 +46,7 @@ async function ask(question: string) {
   return answer || stop('Give a name with --name.')
 }
 
-function wrangler(args: string[], env: NodeJS.ProcessEnv = {}, quiet = false) {
-  const program = join(createRequire(import.meta.url).resolve('wrangler/package.json'), '../bin/wrangler.js')
-  return spawn(process.execPath, [program, ...args], {
-    stdio: quiet ? 'ignore' : 'inherit',
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false', ...env },
-  })
-}
-const done = (child: ReturnType<typeof wrangler>) => new Promise<boolean>((resolve) => child.on('close', (code) => resolve(code === 0)))
-
-const config = join(bundle, 'wrangler.json')
-writeFileSync(
-  config,
-  JSON.stringify({
-    name: 'unflat',
-    main: 'worker.ts',
-    compatibility_date: '2026-12-17',
-    workers_dev: true,
-    preview_urls: false,
-    assets: { directory: 'site', run_worker_first: ['/api/*', '/models/*', '/comments/*'] },
-    // Wrangler makes these the first time. After that it finds them through the Worker.
-    d1_databases: [{ binding: 'DB', database_name: 'unflat' }],
-    kv_namespaces: [{ binding: 'FILES' }],
-    vars: { OWNER: owner, BUILD: build },
-  }),
-)
+configure({ OWNER: owner, ...built })
 
 /** Asks as the owner's computer would. Null while the page is not there yet. */
 async function tables({ address }: Settings) {
@@ -86,7 +62,7 @@ async function tables({ address }: Settings) {
 async function live(settings: Settings) {
   for (let tries = 0; tries < 60; tries++) {
     const state = await tables(settings)
-    if (state?.build === build) return state
+    if (state?.build === built.BUILD) return state
     await sleep(2000)
   }
   stop(`${settings.address} does not answer yet. New addresses can take a few minutes. Run this again later.`)
@@ -148,7 +124,8 @@ if (local) {
   wrangler([...args, '--show-interactive-dev-session=false'])
   await finish({ address: `http://localhost:${LOCAL_PORT}`, key, owner })
 } else {
-  if (!(await done(wrangler(['whoami', '--json'], {}, true))) && !(await done(wrangler(['login'])))) stop('Sign in to Cloudflare first.')
+  if (!(await done(wrangler(['whoami', '--json'], {}, 'ignore'))) && !(await done(wrangler(['login']))))
+    stop('Sign in to Cloudflare first.')
   const address = await deploy()
   if (!address) stop('Cloudflare did not take it, so guests still see what they saw before.')
   await finish({ address, key, owner })

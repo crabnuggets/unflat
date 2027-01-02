@@ -5,8 +5,9 @@ import { dirname, join } from 'node:path'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me, OwnMessage } from '../cloud/worker.ts'
-import { ownersOwn, settingsFile, Sharing } from '../server/sharing.ts'
+import { FORMAT, ownersOwn, settingsFile, Sharing } from '../server/sharing.ts'
 import type { Storage } from '../server/storage.ts'
+import { SharedCopy } from '../src/model/snapshot.ts'
 import { threads } from '../src/model/threads.ts'
 import { designOf, items, sampleFlat, spot, temporaryStorage } from './fixtures.ts'
 
@@ -26,7 +27,7 @@ beforeAll(async () => {
       compatibilityDate: '2026-12-17',
       d1Databases: ['DB'],
       kvNamespaces: ['FILES'],
-      bindings: { OWNER: 'Alex', OWNER_KEY: KEY, BUILD: 'one' },
+      bindings: { OWNER: 'Alex', OWNER_KEY: KEY, BUILD: 'another', FORMAT: String(FORMAT), CODE_TIME: '0' },
     }),
   )
   address = (await worker.ready).origin
@@ -36,12 +37,11 @@ afterAll(() => worker.dispose())
 
 let storage: Storage
 let sharing: Sharing
-let build = 'one'
 
-const connect = (to = address) => {
+const connect = (to = address, format = FORMAT) => {
   const dir = dirname(storage.models)
   writeFileSync(settingsFile(dir), JSON.stringify({ address: to, key: KEY, owner: 'Alex' }))
-  return new Sharing(storage, dir, () => build)
+  return new Sharing(storage, dir, format)
 }
 
 async function view() {
@@ -53,7 +53,6 @@ async function view() {
 beforeEach(() => {
   // As in a test or a worktree, wherever this runs.
   vi.stubEnv('UNFLAT_DATA', 'temporary')
-  build = 'one'
   storage = temporaryStorage()
   storage.saveFlat(sampleFlat)
   for (const id of ['sofa-linen-oak', 'coffee-oak-round']) storage.addItem(items.get(id)!, Buffer.from(`model of ${id}`))
@@ -173,10 +172,9 @@ describe('the owner', () => {
     expect((await seen(get)).copies).toMatchObject([{ version: 2, copy: { items: [] } }, { version: 1 }])
   })
 
-  it('cannot share from another build than the one on Cloudflare, or after building again', async () => {
-    build = 'two'
-    await expect(sharing.share('one')).rejects.toThrow('Restart')
-    await expect(connect().share('one')).rejects.toThrow('pnpm cloud')
+  it('cannot share with a guest page of another format', async () => {
+    await expect(connect(address, FORMAT - 1).share('one')).rejects.toThrow('Restart')
+    await expect(connect(address, FORMAT + 1).share('one')).rejects.toThrow('pnpm cloud')
     // It was not shared, so it can be deleted.
     storage.deleteDesign('one')
     expect((await view()).shares).toEqual([])
@@ -354,6 +352,103 @@ describe('a comment from a guest', () => {
     expect(await files()).toEqual([])
     storage.decide(storage.messages()[0]!.id, true)
     expect(existsSync(join(storage.pictures, picture))).toBe(true)
+  })
+})
+
+// GitHub gives guests a new page while the copies, the tables and the app on the owner's computer stay as they are.
+// If a change breaks one of these, raise `FORMAT` and make them as the new format has them.
+describe('a new guest page', () => {
+  it('can show a copy that was shared before', () => {
+    const copy = {
+      flat: {
+        id: 'flat',
+        owner: 'local',
+        name: 'Flat',
+        subtitle: '',
+        ceilingHeight: 2600,
+        site: { latitude: 1, longitude: 104, planUpBearing: 20, floorAbove: 0 },
+        walls: [{ id: 'north', start: [0, 0], end: [4000, 0], thickness: 150, structural: true, height: 2600 }],
+        openings: [
+          { id: 'door', wall: 'north', kind: 'door', at: 900, width: 850, height: 2100, sill: 0, hinge: 'start', swing: 'a', glass: false },
+        ],
+        fittings: [{ id: 'socket', wall: 'north', side: 'a', kind: 'socket', gangs: 2, at: 2000, height: 300 }],
+        rooms: [
+          {
+            id: 'living',
+            name: 'Living',
+            kind: 'living',
+            polygon: [
+              [0, 0],
+              [4000, 0],
+              [4000, 3000],
+            ],
+          },
+        ],
+        notes: [],
+      },
+      design: {
+        id: 'design',
+        owner: 'local',
+        flat: 'flat',
+        name: 'One',
+        summary: 'Oak',
+        rooms: { living: { floor: 'oak', walls: 'white', ceiling: 'white' } },
+        coves: { living: 200 },
+        bends: { north: 300 },
+        corners: [{ room: 'living', at: [0, 0], radius: 400 }],
+        doors: 'white',
+        spots: [
+          {
+            id: 'sofa',
+            name: 'Sofa',
+            kind: 'sofa',
+            position: [500, 1900],
+            rotation: 90,
+            elevation: 0,
+            candidates: ['sofa-oak'],
+            selected: 'sofa-oak',
+            hidden: false,
+            finishes: { 'sofa-oak': { body: 'linen' } },
+          },
+        ],
+      },
+      items: [
+        {
+          id: 'sofa-oak',
+          owner: 'local',
+          name: 'Sofa',
+          category: 'Seating',
+          size: [2000, 900, 800],
+          fits: ['sofa'],
+          mount: 'floor',
+          surface: 400,
+          light: [0, 0, 700],
+          note: '',
+          slots: { body: 'linen' },
+          placeholder: true,
+          file: 'a'.repeat(64),
+        },
+      ],
+    }
+    expect(SharedCopy.parse(copy)).toMatchObject(copy)
+  })
+
+  it('finds the tables that it needs', async () => {
+    const db = await worker.getD1Database('DB')
+    const { results } = await db
+      .prepare(
+        `SELECT t.name, group_concat(c.name, ' ') AS columns FROM sqlite_master AS t, pragma_table_info(t.name) AS c
+         WHERE t.type = 'table' AND t.name NOT LIKE '\\_cf%' ESCAPE '\\' GROUP BY t.name`,
+      )
+      .all<{ name: string; columns: string }>()
+    expect(Object.fromEntries(results.map(({ name, columns }) => [name, columns]))).toEqual({
+      guests: 'id name token created_at opened_at',
+      shares: 'design id name version build copy updated_at',
+      access: 'guest design',
+      files: 'name',
+      uses: 'design file',
+      messages: 'id guest design comment body at answer',
+    })
   })
 })
 

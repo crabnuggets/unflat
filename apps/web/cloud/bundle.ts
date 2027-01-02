@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { codeFile, codeNow } from '../server/sharing.ts'
+import { type Built, builtFile, codeTime, FORMAT } from '../server/sharing.ts'
 
 // Runs after `vite build`. Puts what goes to Cloudflare in `dist/cloud`, so that `pnpm cloud` sends the
 // same build that `Preview as guest` shows.
@@ -61,5 +61,5 @@ if (strange.length > 0)
 
 const hash = createHash('sha256')
 for (const file of files) hash.update(`${file}\n`).update(readFileSync(join(out, file)))
-writeFileSync(join(out, 'build.txt'), hash.digest('hex').slice(0, 16))
-writeFileSync(codeFile, codeNow() ?? '')
+const built: Built = { BUILD: hash.digest('hex').slice(0, 16), FORMAT: String(FORMAT), CODE_TIME: String(codeTime()) }
+writeFileSync(builtFile, JSON.stringify(built))
