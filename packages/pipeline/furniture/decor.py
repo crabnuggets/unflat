@@ -331,7 +331,7 @@ def plant_zz(item):
         spin = i * 137.5 + rng.uniform(-15, 15)
         lean = 8 + 34 * (i / 12) ** 0.8
         way = Vector((math.cos(math.radians(spin)), math.sin(math.radians(spin)), 0))
-        points, heading = [way * rng.uniform(8, 48) + Vector((0, 0, 160))], _turned((0, 0, 1), lean * 0.5, 0)
+        points = [way * rng.uniform(8, 48) + Vector((0, 0, 160))]
         heading = (way * math.sin(math.radians(lean * 0.5)) + Vector((0, 0, math.cos(math.radians(lean * 0.5))))).normalized()
         long, steps = rng.uniform(400, 560) * (1 - 0.18 * i / 12), 11
         for _ in range(steps):
@@ -395,12 +395,11 @@ def plant_pilea(item):
     mount="ceiling",
 )
 def plant_pothos_hanging(item):
-    w, _, h = item.size
     leaf, stem, cord = slot("leaf", "leaf"), slot("stem", "leaf"), slot("cord", "linen-oatmeal")
     rim_z, r = -620, 118
     pot = [(0, 0), (66, 0), (76, 4), (88, 16), (108, 70), (r, 130), (r + 1, 158), (r - 2, 163), (r - 7, 162), (r - 9, 152), (r - 10, 140), (0, 138)]
     _pot("pot", pot, (0, 0, rim_z - 163), slot("pot", "ceramic-white"), wobble=0.6, marks=0.5, seed=9, gap=20)
-    lathe("soil", [(0, -14), (r - 9, -20)], (0, 0, rim_z), slot("soil", "soil"), sides=28)
+    lathe("soil", [(0, 149), (r - 9, 143)], (0, 0, rim_z - 163), slot("soil", "soil"), sides=28)
     lathe("hook", [(0, 0), (22, 0), (22, -6), (8, -14), (0, -14)], (0, 0, 0), slot("hook", "brass"), sides=24)
     for i in range(3):
         a = math.radians(40 + 120 * i)

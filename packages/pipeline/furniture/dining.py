@@ -243,7 +243,7 @@ def stool_bar_round_back(item):
     under = seat - 62
     outline = superellipse(208, 200, 2.7)
     slab("apron", [(x * 0.94, y * 0.94) for x, y in outline], 26, (0, 0, under - 8), wood, radius=6)
-    dome(outline, 54, "seat", cloth, (0, 0, seat - 50), edge=24, puff=9)
+    dome(outline, 54, "seat", cloth, (0, 0, seat - 50), edge=22, puff=9)
     # The back legs run on up to the rail. Front legs lean out a little.
     foot_f, foot_b = (184, -d / 2 + 14), (178, d / 2 - 13)
     for s in (-1, 1):
