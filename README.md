@@ -37,7 +37,7 @@ After you update Unflat, restart the app and Claude Code. An older copy that is 
 
 Start [Claude Code](https://claude.com/claude-code) in this folder and allow the `unflat` server when it asks. It does not connect from a subfolder. Then ask for what you want, such as "move the sofa under the window", "offer two more dining tables" or "bend the wall between the living room and the bedroom".
 
-Claude works on the design you have open. The app shows each change about a second after it is saved, and Undo takes it back. If the app is closed there is no undo, so ask Claude to make a copy first.
+Claude works on the design you have open. The app shows each change as soon as it is saved, and Undo takes it back. If the app is closed there is no undo, so ask Claude to make a copy first.
 
 ## Leave comments for Claude
 

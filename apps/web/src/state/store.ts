@@ -124,7 +124,7 @@ const { getState: get, setState: set } = useStore
 const LAST = 'unflat:last-design'
 
 /** The room to frame, when Claude opened this page to take a picture. Nobody is looking at it. */
-const picture = () => new URLSearchParams(location.search).get('picture')
+export const picture = () => new URLSearchParams(location.search).get('picture')
 
 export async function load() {
   try {
@@ -138,7 +138,7 @@ export async function load() {
     const room = flat.rooms.find((r) => r.id === picture())
     const selection = room ? ({ kind: 'room', id: room.id } as const) : null
     set({ status: 'ready', flat, items, design, version, selection, designs: home.designs.filter((d) => d.flat === flat.id) })
-    void refresh()
+    lookingAt()
   } catch (error) {
     set({ status: 'failed', failure: (error as Error).message })
   }
@@ -237,30 +237,40 @@ function show(design: Design, version: number) {
   const designs = listed(design)
   set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, notice: noticeKept(), ...panelIn(design) })
   if (get().comments.some((c) => c.design !== design.id)) set({ comments: [] })
-  void refresh()
-  void refreshComments()
+  lookingAt()
+}
+
+/** Tells the server which design the user means, for Claude. Only the window they use does, or two would take turns. */
+export function lookingAt() {
+  const id = get().design?.id
+  // Claude hears of it the next time if this fails.
+  if (id && picture() === null) void api.open(id).catch(() => {})
 }
 
 /**
- * Tells the server which design is on screen, and takes in what was saved outside this window, such as by
- * Claude. Changes that are not saved yet are never replaced: saving them reports the conflict.
+ * Takes in the designs that were saved outside this window, such as by Claude. Changes that are not saved yet are never
+ * replaced: saving them reports the conflict. Returns whether nothing newer is left, so that the caller asks again.
  */
 export async function refresh() {
   const id = get().design?.id
-  if (!id || picture() !== null) return
+  if (!id) return false
   try {
-    const designs = (await api.open(id)).filter((d) => d.flat === get().flat?.id)
+    const designs = (await api.designs()).filter((d) => d.flat === get().flat?.id)
     const { design, version } = get()
+    if (design?.id !== id) return false
     const newest = designs.find((d) => d.id === id)?.version ?? 0
-    // Another design was opened meanwhile, or this one was saved.
-    if (design?.id !== id || newest < version) return
+    // This one was saved meanwhile, which the server tells about next. Or it was deleted, and stays on screen.
+    if (newest < version) return true
     const list = listed(design, designs)
     if (JSON.stringify(list) !== JSON.stringify(get().designs)) set({ designs: list })
-    if (newest === version || !settled(id)) return
+    if (newest === version) return true
+    if (!settled(id)) return false
     const loaded = await fetchDesign(id)
-    if (settled(id) && loaded.version > get().version) takeIn(loaded.design, loaded.version)
+    if (!settled(id)) return false
+    if (loaded.version > get().version) takeIn(loaded.design, loaded.version)
+    return true
   } catch {
-    // The next refresh tries again.
+    return false
   }
 }
 
@@ -268,26 +278,28 @@ let commentChanges = 0
 
 export const mayComment = ({ guest, host }: Pick<State, 'guest' | 'host'>) => !guest || host !== ''
 
-/** Takes in the comments and replies that were saved outside this window, such as by Claude or a guest. */
-export async function refreshComments() {
+/** The same for the comments and replies, such as by Claude or a guest. */
+export async function refreshComments(): Promise<boolean> {
   const { design, guest } = get()
   const id = design?.id
-  if (!id || picture() !== null || !mayComment(get())) return
+  if (!id || !mayComment(get())) return false
   const before = commentChanges
   try {
     const [comments, messages] = await Promise.all([
       guest ? guestApi.comments(id).then((own) => threads(id, own)) : api.comments(id),
       guest ? [] : api.messages(),
     ])
+    if (get().design?.id !== id) return false
     // A list from before the user's own change would take that away again for a second.
-    if (get().design?.id !== id || commentChanges !== before) return
+    if (commentChanges !== before) return refreshComments()
     if (JSON.stringify(comments) !== JSON.stringify(get().comments)) set({ comments })
     if (JSON.stringify(messages) !== JSON.stringify(get().messages)) {
       set({ messages })
       set(panelIn(get().design!))
     }
+    return true
   } catch {
-    // The next refresh tries again.
+    return false
   }
 }
 
@@ -348,7 +360,8 @@ export async function decide({ id, comment }: Message, approve: boolean) {
   return failure
 }
 
-const settled = (id: string) => get().design?.id === id && get().saving === 'saved' && !get().dragged
+/** Whether a newer version can take the place of the open design without losing anything. */
+export const settled = (id: string) => get().design?.id === id && get().saving === 'saved' && !get().dragged
 
 /** Shows a newer version of the open design. Undo goes back to the one before it. */
 function takeIn(design: Design, version: number) {

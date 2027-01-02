@@ -18,6 +18,7 @@ import { items, sampleDesign, sampleFlat } from './fixtures.ts'
 // runs the real app. Only what needs a GPU or a page layout is replaced.
 
 vi.mock('../src/state/api.ts')
+vi.mock('../src/state/live.ts', () => ({ live: () => () => {} }))
 vi.mock('@pascal-app/viewer', async () => {
   const { create } = await import('zustand')
   // Its other settings are only about how things look.

@@ -42,6 +42,8 @@ function changed(comment: Comment, change: CommentChange): Comment {
 async function route(storage: Storage, sharing: Sharing | undefined, method: string, path: string, req: IncomingMessage) {
   if (method === 'GET' && path === '/api/home') return { flats: storage.flats(), designs: storage.designs(), items: storage.items() }
 
+  if (method === 'GET' && path === '/api/designs') return storage.designs()
+
   if (method === 'POST' && path === '/api/items') return addNewItem(storage, NewItem.parse(await body(req)))
 
   const comment = path.match(/^\/api\/comments\/([a-z0-9-]+)$/)?.[1]
@@ -70,7 +72,7 @@ async function route(storage: Storage, sharing: Sharing | undefined, method: str
     if (method === 'POST' && action === '/restore') return storage.restoreDesign(id)
     if (method === 'POST') {
       storage.setOnScreen(id)
-      return storage.designs()
+      return {}
     }
   } else if (id) {
     if (method === 'GET') return storage.design(id)
@@ -101,6 +103,14 @@ async function route(storage: Storage, sharing: Sharing | undefined, method: str
   throw new NotFound(`Nothing at ${path}`)
 }
 
+/**
+ * The floor plan is private. Another website could reach this server by pointing its own name at this computer, or
+ * could send to it from a page open in the same browser.
+ */
+export function fromElsewhere({ headers: { host = '', origin } }: IncomingMessage) {
+  return !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) || Boolean(origin && origin !== `http://${host}`)
+}
+
 /** Answers requests for data, models and pictures of comments. Returns false for anything else. */
 export function handle(storage: Storage, req: IncomingMessage, res: ServerResponse, sharing?: Sharing): boolean {
   const path = (req.url ?? '/').split('?')[0]!
@@ -108,10 +118,7 @@ export function handle(storage: Storage, req: IncomingMessage, res: ServerRespon
   const [, folder, picture] = path.match(/^\/(comments|unread)\/([a-z0-9-]+\.(?:webp|jpg))$/) ?? []
   if (!model && !picture && !path.startsWith('/api/')) return false
 
-  // The floor plan is private. Another website could reach this server by pointing its own name at this
-  // computer, or could post to it from a page open in the same browser.
-  const { host = '', origin } = req.headers
-  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) || (origin && origin !== `http://${host}`)) {
+  if (fromElsewhere(req)) {
     send(res, 403, { error: 'Requests from other sites are not allowed' })
     return true
   }

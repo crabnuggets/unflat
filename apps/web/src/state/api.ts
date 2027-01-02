@@ -50,8 +50,9 @@ export const api = {
   design: (id: string) => call<{ design: Design; version: number }>('GET', `/api/designs/${id}`),
   /** What a guest would get of it. */
   copy: (id: string) => call<{ copy: SharedCopy; version: number }>('GET', `/api/designs/${id}/copy`),
-  /** Says that this design is on screen, and lists what is saved. */
-  open: (id: string) => call<DesignSummary[]>('POST', `/api/designs/${id}/open`),
+  designs: () => call<DesignSummary[]>('GET', '/api/designs'),
+  /** Says that this is the design the user is looking at. */
+  open: (id: string) => call('POST', `/api/designs/${id}/open`),
   save: (design: Design, base: number, leaving = false) =>
     call<{ version: number }>('PUT', `/api/designs/${design.id}`, { design, base }, leaving),
   remove: (id: string) => call('DELETE', `/api/designs/${id}`),

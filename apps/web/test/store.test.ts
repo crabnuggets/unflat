@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Comment, Design } from '../src/model/schema.ts'
+import type { Comment, Design, Message } from '../src/model/schema.ts'
 import { snapshot } from '../src/model/snapshot.ts'
 import type { Draft } from '../src/state/store.ts'
 import { items, sampleDesign, sampleFlat, temporaryStorage } from './fixtures.ts'
@@ -39,7 +39,8 @@ beforeEach(async () => {
   vi.mocked(api.home).mockImplementation(() =>
     reply(() => ({ flats: storage.flats(), designs: storage.designs(), items: storage.items() })),
   )
-  vi.mocked(api.open).mockImplementation(async () => storage.designs())
+  vi.mocked(api.open).mockResolvedValue({})
+  vi.mocked(api.designs).mockImplementation(async () => storage.designs())
   vi.mocked(api.comments).mockImplementation((id) => reply(() => storage.comments(id)))
   vi.mocked(api.messages).mockResolvedValue([])
   vi.mocked(api.addComment).mockImplementation((id, comment) =>
@@ -185,6 +186,16 @@ describe('comments', () => {
     arrive([])
     await older
     expect(get()).toMatchObject({ commenting: null, selection: { kind: 'comment' }, comments: [{ text: 'Warmer' }] })
+  })
+
+  it('brings a message from a guest that came while the user saved a comment', async () => {
+    const message = { id: 'from-mum', design: 'one' } as Message
+    vi.mocked(api.messages).mockResolvedValueOnce([message]).mockResolvedValue([message])
+    const loading = store.refreshComments()
+    await store.addComment(draft, 'Warmer')
+    await loading
+    expect(get()).toMatchObject({ messages: [message], comments: [{ text: 'Warmer' }] })
+    store.useStore.setState({ messages: [] })
   })
 
   it('stay when a change is undone, and with their own design', async () => {

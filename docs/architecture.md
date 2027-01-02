@@ -34,7 +34,8 @@
 | Sockets and light switches | Real positions in the flat's data, or none at all | They decide where lamps and the TV can go, so a made-up one could be planned around. Like doors, they are a record of the flat and not a choice in a design | The user wants to plan new ones |
 | Adding fittings to a flat | In the flat's JSON, with `pnpm load` | A flat already comes in this way. It is done once, after measuring, so it did not need a screen or an MCP tool | They need changing often |
 | Fork Pascal? | No | Pascal changes often, so a fork would mean regular merge conflicts. Its packages cover what Unflat needs, and no plugin was needed | Unflat needs a change inside Pascal that Pascal will not accept |
-| Server | Node's own HTTP server, SQLite and TypeScript support | Nothing to compile or install, which is why Node 24.18 is the minimum | |
+| Server | Node's own HTTP server, SQLite and TypeScript support. `ws` for WebSockets, which Node can only open and not accept | Nothing to compile, which is why Node 24.18 is the minimum | |
+| Showing what was saved elsewhere | The server tells the open windows over a WebSocket, and they load it through the API. A window only asks by itself while it has no connection | Asking every second was 3 requests a second from every window, all day, which adds up once Unflat is hosted. A WebSocket and not server-sent events, because a Durable Object can sleep while it holds one | |
 | Server for guests | One Cloudflare Worker, `cloud/worker.ts`, with its own small API | It only hands out copies and keeps what guests write, so the app's server and `Storage` do not have to run in both places | The owner wants to change designs from a second device |
 | Guests' access | A personal link for each guest, and a list of who may see what | No accounts, passwords or emails for family to deal with. Cloudflare Access with an emailed PIN needs a payment card, and can still be put in front | Links get passed around |
 | Comments from guests | They wait for the owner to approve them before they are comments | Claude does what a comment asks, so a guest's words must not reach it unread | Reading each one gets tedious |
@@ -68,7 +69,7 @@
 - Scenes refer to models by ID, never by a path on one computer.
 - All loading and saving on this computer goes through `Storage`. Everything to and from the cloud goes through `server/sharing.ts`.
 - A design is saved with the version it was loaded as. If another window or Claude saved in between, the save is refused and the app offers to load the newer one.
-- The app asks for newer versions every second, because they can come from another process. It loads one by itself only if nothing is unsaved, and the change can be undone.
+- The app loads a newer version by itself only if nothing is unsaved, and the change can be undone.
 - The app and the MCP server change designs through `model/changes.ts`, so that Claude cannot do what the app would not.
 - The MCP server's messages go through stdout. Anything else printed there breaks it, so server code logs to stderr.
 - Deleting a design only hides it. It is refused while guests can see the design. `Storage` keeps its own list of those, because it also has to work without a connection.
@@ -80,6 +81,20 @@
 - `&picture=<room ID>` in a link frames that room and does not mark the design as the open one. Claude uses it to look at its work, and marking it would change which design Claude works on next.
 - Git worktrees all use the main checkout's `data/`, because deleting a worktree would delete anything saved in it. Set `UNFLAT_DATA` to use another folder, for example a copy for testing.
 - The server only listens on this computer, and refuses requests from other sites and host names. There is no sign-in, and the floor plan is private.
+
+## Keeping windows up to date
+
+`model/live.ts` has the messages, `state/live.ts` the window's side and `server/live.ts` the server's. A hosted server only has to answer the same messages, and the window's side stays as it is.
+
+- A browser lets any website open a WebSocket to this computer, and the request for one does not pass through `handle`. So `server/live.ts` has to check where it comes from too.
+- Changes also come from other processes, such as the MCP server, and SQLite does not announce those. While a window is connected, the server looks 5 times a second at two counters: `data_version` only counts what others saved, and `total_changes()` only what it saved itself.
+- A message has no version numbers but tags, because comments have no version. A window only compares them. It sends the ones it has when it connects, so the answer to that is all it needs after a gap.
+- A tag counts as had only once its data is loaded. What could not be taken in, because of a drag or a save, is tried again when that ends. Nothing else would show it, as the server tells each change once.
+- The signal every 30 seconds is a fixed text, because Cloudflare can answer one without waking the Durable Object. Browsers cannot send the pings that WebSockets have for this.
+- Closing a dead connection still waits for the other end, which will not answer. So the window lets go of it at once, and does not wait for its `close` event.
+- A connection counts as back when the server answers, not when it opens. Otherwise a server that lets a window in and then fails would be asked again without a pause.
+- A hidden window closes its connection. Browsers slow its timers down and phones stop them, so it could not tell if the connection still works.
+- The design that Claude takes for the open one is set when it is opened and when its window gets the focus. Not with each change, or two windows on different designs would take turns.
 
 ## Sharing
 

@@ -1,18 +1,6 @@
 import { useEffect, useState } from 'react'
-import {
-  collect,
-  duplicateSpot,
-  moveSpot,
-  placeComment,
-  redo,
-  refresh,
-  refreshComments,
-  removeSpot,
-  rotateSpot,
-  select,
-  undo,
-  useStore,
-} from '../state/store.ts'
+import { live } from '../state/live.ts'
+import { collect, duplicateSpot, moveSpot, placeComment, redo, removeSpot, rotateSpot, select, undo, useStore } from '../state/store.ts'
 import { Catalogue } from './catalogue.tsx'
 import { CommentList } from './comment-list.tsx'
 import { CommentPanel, MessagePanel, NewCommentPanel } from './comment-panel.tsx'
@@ -59,7 +47,7 @@ function Workspace() {
   const [open, setOpen] = useState(wanted)
   if (open !== wanted && !dragging) setOpen(wanted)
   useShortcuts()
-  useRefresh()
+  useLive()
 
   return (
     <div className="workspace" data-looking={looking || undefined} data-comparing={comparing || undefined}>
@@ -105,24 +93,15 @@ const NUDGE: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 }
 
-/** Shows changes made outside this window soon after they are saved. */
-function useRefresh() {
+/** Shows changes made outside this window as soon as they are saved, and has guests' messages collected. */
+function useLive() {
   useEffect(() => {
-    let busy = false
-    const tick = async () => {
-      if (busy || document.hidden) return
-      busy = true
-      await Promise.all([refresh(), refreshComments()])
-      busy = false
-    }
-    const timer = setInterval(tick, 1000)
+    const stop = live()
     void collect()
     const collecting = setInterval(collect, 60_000)
-    document.addEventListener('visibilitychange', tick)
     return () => {
-      clearInterval(timer)
+      stop()
       clearInterval(collecting)
-      document.removeEventListener('visibilitychange', tick)
     }
   }, [])
 }
