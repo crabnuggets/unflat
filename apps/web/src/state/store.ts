@@ -177,6 +177,7 @@ async function write() {
     set({ version: saved, saving: now.design === sending ? 'saved' : 'waiting' })
     if (now.design === sending) forget()
   } catch (error) {
+    if (get().design?.id !== sending.id) return
     // `fetch` throws this when there was no answer.
     if (!(error instanceof TypeError)) sent = null
     if (error instanceof SaveConflict) return set({ saving: 'conflict' })
@@ -189,13 +190,13 @@ async function write() {
 
 async function save() {
   clearTimeout(timer)
-  // A change made during a save needs another one.
+  // A change made during a save needs another one, which whoever waited for the same save may have started.
   do {
     running ??= write().finally(() => {
       running = null
     })
     await running
-  } while (get().saving === 'waiting')
+  } while (running !== null || get().saving === 'waiting')
 }
 
 /** Saves any unsaved changes and waits until they are stored, or until that fails. */
@@ -227,9 +228,10 @@ let kept = ''
 
 function keep() {
   const { design, version } = get()
-  kept = JSON.stringify({ design, version, sent })
+  const text = JSON.stringify({ design, version, sent: sent === design ? null : sent })
   try {
-    localStorage.setItem(unsaved(design!.id), kept)
+    localStorage.setItem(unsaved(design!.id), text)
+    kept = text
   } catch {
     // The browser has no room, or does not allow it. Saving does not need this.
   }
@@ -302,6 +304,8 @@ const noticeKept = () => (get().notice?.undo === undo ? null : get().notice)
 
 function show(design: Design, version: number) {
   localStorage.setItem(LAST, design.id)
+  clearTimeout(timer)
+  wait = SOONEST
   sent = null
   const designs = listed(design)
   set({ design, version, designs, past: [], future: [], saving: 'saved', trying: null, notice: noticeKept(), ...panelIn(design) })
