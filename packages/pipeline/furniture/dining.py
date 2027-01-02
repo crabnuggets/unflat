@@ -5,8 +5,9 @@ import math
 import bmesh
 from mathutils import Vector
 
+from furniture._forms import dome, fit, superellipse
 from furniture._joinery import leg, loft, pot, rect_top, round_top, shell, soft_shell, spline, squircle, sweep
-from kit import _object, _vec, box, cylinder, furniture, lathe, place, slot, smooth, uv
+from kit import _object, _vec, box, cylinder, furniture, lathe, place, slab, slot, smooth, uv
 
 
 def four_leg_table(item, wood, top, thickness, corner):
@@ -225,6 +226,47 @@ def chair_linen(item):
         leg(f"back{sx}", (sx * 145, 120, 420), (sx * 228, d / 2 - 40, 0), 38, 24, wood, end=3)
     for y in (-150, 120):
         box(f"bearer{y}", (330, 40, 22), (0, y, 392), wood, radius=4)
+
+
+@furniture(
+    id="stool-bar-round-back",
+    name="Bar stool, round back",
+    category="Chairs",
+    size=(460, 470, 830),
+    fits=["dining-chair"],
+    note="Seat height 650, for a 900 mm counter.",
+)
+def stool_bar_round_back(item):
+    w, d, h = item.size
+    wood, cloth = slot("frame", "oak-light"), slot("seat", "linen-oatmeal")
+    seat, fy, by = 650, -142, 146
+    under = seat - 62
+    outline = superellipse(208, 200, 2.7)
+    slab("apron", [(x * 0.94, y * 0.94) for x, y in outline], 26, (0, 0, under - 8), wood, radius=6)
+    dome(outline, 54, "seat", cloth, (0, 0, seat - 50), edge=24, puff=9)
+    # The back legs run on up to the rail. Front legs lean out a little.
+    foot_f, foot_b = (184, -d / 2 + 14), (178, d / 2 - 13)
+    for s in (-1, 1):
+        sweep(f"front{s}", [(s * foot_f[0], foot_f[1], 0), (s * 152, fy, under + 8)], [25, 34], [25, 34], wood, up=(0, 1, 0), end=3)
+        back = [(s * foot_b[0], foot_b[1], 0), (s * 167, by + 14, under), (s * 169, by + 20, seat + 60), (s * 173, by + 27, h - 44)]
+        sweep(f"back{s}", back, [25, 34, 30, 22], [25, 34, 30, 22], wood, up=(0, 1, 0), end=3, per=5)
+
+    def at(s, z, rear):
+        """The middle of a leg at height `z`."""
+        t = z / under
+        x, y = (foot_b if rear else foot_f)
+        return (s * (x + ((167 if rear else 152) - x) * t), y + ((by + 14 if rear else fy) - y) * t, z)
+
+    for s in (-1, 1):
+        sweep(f"side{s}", [at(s, 300, False), at(s, 300, True)], [15, 15], [22, 22], wood)
+    sweep("footrest", [at(-1, 215, False), at(1, 215, False)], [20, 20], [28, 28], wood, radius=6)
+    sweep("rear", [at(-1, 340, True), at(1, 340, True)], [15, 15], [22, 22], wood)
+    # A low rail that wraps round the sitter.
+    wrap = [(-w / 2 + 12, 24), (-w / 2 + 20, 104), (-158, 180), (-82, 212), (0, d / 2 - 14)]
+    wrap += [(-x, y) for x, y in wrap[3::-1]]
+    rail = [(x, y, h - 34 - 5 * abs(x) / 230) for x, y in wrap]
+    sweep("rail", rail, [20, 22, 23, 24, 24, 24, 23, 22, 20], [36, 48, 58, 64, 66, 64, 58, 48, 36], wood, radius=10, end=9, per=5)
+    fit(item)
 
 
 @furniture(

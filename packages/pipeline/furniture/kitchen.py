@@ -2,6 +2,9 @@
 
 import math
 
+import bpy
+from mathutils import Matrix
+
 from kit import box, cylinder, furniture, lathe, rounded_rect, slab, slot, tube
 from furniture._shapes import cell, cut, extrude_x, loft, pipe, rounded
 
@@ -505,3 +508,97 @@ def kettle_set(item):
     # The tallest tool sets the height of the set.
     pipe("whisk", [(jx, jy, floor), (jx + 4, jy + 6, h - 6)], 4, wood, sides=10)
     lathe("whisk-end", [(0, -8), (6, -4), (7, 0), (5, 5), (0, 6)], (jx + 4, jy + 6, h - 6), wood, sides=16)
+
+
+# --- Bar -------------------------------------------------------------------------------------
+
+
+def _reeded(points, pitch=22, depth=8, steps=4):
+    """Half-round reeds along an open outline of (x, y) points, swelling to the right of its direction."""
+    lengths = [0.0]
+    for a, b in zip(points, points[1:]):
+        lengths.append(lengths[-1] + math.dist(a, b))
+    count = round(lengths[-1] / pitch)
+
+    def along(run):
+        i = max(k for k in range(len(points) - 1) if lengths[k] <= run + 1e-6)
+        a, b = points[i], points[i + 1]
+        t = (run - lengths[i]) / (lengths[i + 1] - lengths[i])
+        dx, dy = (b[0] - a[0]) / math.dist(a, b), (b[1] - a[1]) / math.dist(a, b)
+        return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, dy, -dx
+
+    line = []
+    for i in range(count):
+        for k in range(steps + 1):
+            t = math.pi * k / steps
+            x, y, nx, ny = along(min(lengths[-1], lengths[-1] * (i + 0.5 - 0.46 * math.cos(t)) / count))
+            out = depth * (0.2 + 0.8 * math.sin(t) ** 0.8)
+            line.append((x + nx * out, y + ny * out))
+    return line
+
+
+@furniture(
+    id="kitchen-bar-curved",
+    name="Curved bar island, reeded",
+    category="Kitchen",
+    size=(1500, 700, 900),
+    fits=["kitchen-island"],
+    surface=900,
+    note="Seen from the seats, its right end stands against a wall. Room for knees under a 250 mm overhang, cupboards on the working side.",
+)
+def bar_curved(item):
+    w, d, h = item.size
+    wood, thick = slot("reeds", "oak-light"), 40
+    top, foot = h - thick, 80
+    left, turn = -w / 2, w / 2 - d / 2
+
+    def arc(x, y, r, steps):
+        """A half circle from the seating side round to the working side."""
+        return [(x + r * math.sin(a), y - r * math.cos(a)) for a in (math.pi * i / steps for i in range(steps + 1))]
+
+    # The body sits towards the working side, which leaves the overhang on the other.
+    cx, cy, r = turn + 50, 108, 208
+    face = cy + r - 10
+    outline = [(left, cy - r), *arc(cx, cy, r, 40)]
+    loft("reeds", [[*[(x, y, z) for x, y in [(left, cy - r), *_reeded(outline), (cx, face), (left, face)]]] for z in (foot, top)], wood, angle=50, grain="z")
+    slab("plinth", [(left, cy - r + 46), *arc(cx, cy, r - 46, 24), (left, cy + r - 46)], foot, (0, 0, 0), slot("plinth", "metal-black"), radius=0)
+
+    span = (cx - left) / 3
+    for i in range(3):
+        x = left + i * span
+        cell(f"door{i}", (x + GAP / 2, x + span - GAP / 2), (face + 1, face + 1 + DOOR), (foot, top - TOP_RAIL), slot("fronts", "oak-light"), grain="z")
+    slab("counter", [(left, -d / 2), *arc(turn, 0, d / 2, 56), (left, d / 2)], thick, (0, 0, top), stone(), radius=5)
+    # Drawn with the round end on the right, then turned over: seen from the seats, the wall is on the right.
+    for obj in bpy.context.scene.objects:
+        obj.data.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
+        obj.data.flip_normals()
+
+
+@furniture(
+    id="light-strip-1200",
+    name="Light strip for under cupboards, 1.2 m",
+    category="Lighting",
+    size=(1200, 24, 14),
+    fits=["light-strip"],
+    mount="wall",
+    light=(0, -130, -30),
+    note="Hang it right under a wall cupboard. The app lights it from its middle.",
+)
+def light_strip(item):
+    w, d, h = item.size
+    cell("channel", (-w / 2, w / 2), (-d, 0), (5, h), slot("channel", "metal-white"), radius=1)
+    cell("strip", (-w / 2 + 4, w / 2 - 4), (-d + 3, -3), (0, 6), slot("bulb", "paper"), radius=1.5)
+
+
+@furniture(
+    id="backsplash-slab-1800",
+    name="Stone slab backsplash, 1.8 m",
+    category="Kitchen",
+    size=(1800, 5, 585),
+    fits=["backsplash"],
+    mount="wall",
+    note="One thin sintered stone sheet with no grout. Hang it at 900 mm, from the worktop to a light strip under the wall cupboards.",
+)
+def backsplash_slab(item):
+    w, d, h = item.size
+    cell("slab", (-w / 2, w / 2), (-d, 0), (0, h), slot("slab", "marble"), radius=1)

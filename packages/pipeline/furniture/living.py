@@ -311,6 +311,40 @@ furniture(
 )(tv_white_oak_top)
 
 
+@furniture(
+    id="tv-floating-1300",
+    name="Floating TV console, round ends",
+    category="TV",
+    size=(1300, 380, 300),
+    fits=["tv-console"],
+    mount="wall",
+    surface=300,
+    light=(0, -110, -40),
+    note="Hangs clear of the floor, with a light strip underneath that washes the wall.",
+)
+def tv_floating(item):
+    w, d, h = item.size
+    wood, board, curve, lift = slot("body", "oak-light"), 22, 150, 10
+
+    def outline(inset=0):
+        """Square against the wall, round at the front."""
+        r, x, y = curve - inset, w / 2 - inset, -d + inset
+        turns = [math.pi / 2 * i / 12 for i in range(13)]
+        left = [(-x + r - r * math.cos(a), y + r - r * math.sin(a)) for a in turns]
+        return [(-x, 0), *left, *[(-px, py) for px, py in reversed(left)], (x, 0)]
+
+    slab("bottom", outline(), board, (0, 0, lift), wood, radius=3)
+    slab("top", outline(), board, (0, 0, h - board), wood, radius=3)
+    tall = h - lift - 2 * board
+    slab("ends", outline(6), tall, (0, 0, lift + board), slot("ends", "oak-light"), radius=0, grain="x")
+    # Doors stop short of the top, which leaves a groove to pull on.
+    span, groove = (w - 2 * curve) / 3, 16
+    box("groove", (w - 2 * curve, 4, groove), (0, -d + 5, h - board - groove), slot("groove", "metal-black"), radius=0)
+    for i in (-1, 0, 1):
+        box(f"door{i}", (span - GAP, 18, tall - groove - 2), (i * span, -d + 12, lift + board + 1), slot("doors", "oak-light"), radius=1.5, grain="x")
+    box("strip", (w - 240, 16, lift + 2), (0, -46, 0), slot("bulb", "paper"), radius=2)
+
+
 def _tv(item):
     """A flat TV on two slim feet, with the electronics in a shallow box low on the back."""
     w, d, h = item.size
