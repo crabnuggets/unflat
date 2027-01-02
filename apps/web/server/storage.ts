@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { Tags } from '../src/model/live.ts'
 import { Comment, Design, type DesignSummary, Flat, Item, Message, type NewComment } from '../src/model/schema.ts'
 
 export class NotFound extends Error {}
@@ -50,6 +51,25 @@ export class Storage {
 
   close() {
     this.db.close()
+  }
+
+  /** Changes whenever anything is saved. SQLite counts what this process saves apart from what others do. */
+  saves() {
+    const count = this.db.prepare('SELECT data_version AS others, total_changes() AS own FROM pragma_data_version').get()!
+    return `${count.others as number} ${count.own as number}`
+  }
+
+  /** What a window on this design shows, in short. Comments have no version, so theirs is made from all that is in them. */
+  tags(design: string): Tags {
+    const tag = (rows: unknown) => createHash('sha256').update(JSON.stringify(rows)).digest('base64url').slice(0, 16)
+    const comments = this.db.prepare('SELECT data FROM comments WHERE design = ? ORDER BY id').all(design)
+    const messages = this.db.prepare(
+      'SELECT messages.id FROM messages JOIN designs ON designs.id = design WHERE NOT rejected AND deleted_at IS NULL ORDER BY messages.id',
+    )
+    return {
+      designs: tag(this.db.prepare('SELECT id, version FROM designs WHERE deleted_at IS NULL ORDER BY id').all()),
+      comments: tag([comments, messages.all()]),
+    }
   }
 
   flats(): Flat[] {

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { handle } from './api.ts'
 import { dataDir } from './data-dir.ts'
 import { sendFile } from './files.ts'
+import { live } from './live.ts'
 import { openStorage } from './open.ts'
 import { Sharing } from './sharing.ts'
 
@@ -16,6 +17,7 @@ if (!existsSync(join(dist, 'index.html'))) {
 
 const storage = openStorage()
 const sharing = new Sharing(storage, dataDir())
+const connect = live(storage)
 const port = Number(process.env.PORT ?? 5180)
 
 // Only this computer can reach it: the floor plan is private and there is no sign-in yet.
@@ -28,4 +30,8 @@ createServer((req, res) => {
   const named = path.startsWith('/assets/')
   if (named && !inside) return void res.writeHead(404).end()
   sendFile(req, res, inside ? wanted : join(dist, page), named ? 'public, max-age=31536000, immutable' : 'no-cache')
-}).listen(port, '127.0.0.1', () => console.log(`Unflat is running at http://localhost:${port}`))
+})
+  .on('upgrade', (req, socket, head) => {
+    if (!connect(req, socket, head)) socket.destroy()
+  })
+  .listen(port, '127.0.0.1', () => console.log(`Unflat is running at http://localhost:${port}`))

@@ -18,7 +18,7 @@ Which design: call list_designs at the start of each request, because the user m
 
 Lengths are millimetres. On the plan, x runs right and y runs down the page. Rotation is clockwise in degrees. At 0 a piece faces down the page, at 90 left, at 180 up and at 270 right. A position is the middle of the piece's footprint, or for a wall piece the middle of its back edge. A size is width, depth and height.
 
-If the design is open in the app, the user sees a change within a second or so and can undo it there. When it is not open, there is no undo. For a big redesign, work on a copy unless the user asked to change that design.
+If the design is open in the app, the user sees a change as soon as it is saved, and can undo it there. When it is not open, there is no undo. For a big redesign, work on a copy unless the user asked to change that design.
 
 After edit_design, check "problems" and "room" of each spot in the reply, and correct what does not fit.
 

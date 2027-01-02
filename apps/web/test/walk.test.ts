@@ -15,6 +15,7 @@ let paused: boolean | undefined
 let three: RootState
 
 vi.mock('../src/state/api.ts')
+vi.mock('../src/state/live.ts', () => ({ live: () => () => {} }))
 vi.mock('@pascal-app/viewer', async () => {
   const { create } = await import('zustand')
   const settings: object = new Proxy({ softwareRenderer: true }, { get: (known, name) => known[name as never] ?? (() => {}) })

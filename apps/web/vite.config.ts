@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { handle } from './server/api.ts'
+import { live } from './server/live.ts'
 import { openStorage } from './server/open.ts'
 
 const api: Plugin = {
@@ -10,6 +11,8 @@ const api: Plugin = {
     server.middlewares.use((req, res, next) => {
       if (!handle(storage, req, res)) next()
     })
+    // Vite has its own listener for the connection that reloads the page, and both leave the other's alone.
+    server.httpServer?.on('upgrade', live(storage))
   },
 }
 
