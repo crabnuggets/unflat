@@ -233,6 +233,209 @@ def plant_rubber(item):
     stretch(parts, (-w / 2, -w / 2, 222), (w / 2, w / 2, h))
 
 
+def _split_leaves(name, spots, material):
+    """Big leaves cut into fingers, like a monstera's. Each spot is (base, direction, up, length) in mm.
+
+    Every finger is a blade of its own. They are wide enough to run into each other near the midrib.
+    """
+    # Where a finger leaves the midrib, its angle from it, and its length and width as shares of the leaf's.
+    fingers = [(0.03, 128, 0.36, 0.25), (0.08, 98, 0.47, 0.21), (0.2, 78, 0.5, 0.2), (0.34, 63, 0.48, 0.19), (0.48, 50, 0.43, 0.18), (0.61, 36, 0.37, 0.16)]
+    outline = [(0, 0.55), (0.25, 0.95), (0.5, 1), (0.75, 0.84), (0.92, 0.48), (1, 0.12)]
+    bm = bmesh.new()
+    layer = bm.loops.layers.uv.new("UVMap")
+    for base, direction, up, length in spots:
+        along = Vector(direction).normalized()
+        across = along.cross(Vector(up)).normalized()
+        normal = across.cross(along)
+
+        def at(x, y):
+            """A point of the flat leaf, folded along its midrib and hanging at the tip and the sides."""
+            drop = 0.3 * max(0, x) ** 2 + 0.62 * y * y - 0.2 * abs(y)
+            return bm.verts.new((Vector(base) + (along * x + across * y - normal * drop) * length) / 1000)
+
+        blades = [(0.56, 0, 0.44, 0.19, 1)] + [(t, math.radians(a), far, wide, s) for t, a, far, wide in fingers for s in (-1, 1)]
+        for t, angle, far, wide, s in blades:
+            c, n = math.cos(angle), math.sin(angle) * s
+            rows = []
+            for run, share in outline:
+                x, y, half = t + far * run * c, far * run * n, wide / 2 * share
+                # A finger curls a little towards the tip of the leaf.
+                x += 0.05 * run * run
+                rows.append([(x + n * half, y - c * half), (x, y), (x - n * half, y + c * half)])
+            made = [[(at(*p), p) for p in row] for row in rows]
+            for a, b in zip(made, made[1:]):
+                for k in (0, 1):
+                    corners = (a[k], a[k + 1], b[k + 1], b[k])
+                    face = bm.faces.new([v for v, _ in corners])
+                    for loop, (_, p) in zip(face.loops, corners):
+                        loop[layer].uv = (p[0] * length / 1000, p[1] * length / 1000)
+    obj = _object(name, bm, material)
+    obj.data.shade_smooth()
+    return both_sides(obj)
+
+
+@furniture(
+    id="plant-monstera",
+    name="Monstera in a stoneware pot",
+    category="Plants",
+    size=(900, 900, 1250),
+    fits=["plant"],
+)
+def plant_monstera(item):
+    w, _, h = item.size
+    leaf, stem = slot("leaf", "leaf"), slot("stem", "leaf")
+    clay, soil = slot("pot", "ceramic-stone"), slot("soil", "soil")
+    pot = [
+        (0, 0), (118, 0), (126, 4), (134, 14), (160, 130), (172, 240), (174, 300), (171, 306),
+        (163, 306), (160, 298), (157, 272), (0, 270),
+    ]  # fmt: skip
+    _pot("pot", pot, (0, 0, 0), clay, wobble=1.2, marks=0.8, seed=3, gap=24)
+    lathe("soil", [(0, 288), (90, 284), (159, 276)], (0, 0, 0), soil, sides=32)
+    rng = random.Random(12)
+    parts, spots = [], []
+    count = 17
+    for i in range(count):
+        share = i / (count - 1)
+        spin = math.radians(i * 137.5 + rng.uniform(-14, 14))
+        # Young leaves stand up in the middle. Older ones arch out low.
+        reach, rise = 330 - 210 * share + rng.uniform(-30, 30), 330 + 560 * share ** 0.85 + rng.uniform(-40, 40)
+        way = Vector((math.cos(spin), math.sin(spin), 0))
+        foot = way * rng.uniform(10, 46) + Vector((0, 0, 276))
+        tip = foot + way * reach + Vector((0, 0, rise))
+        knee = foot + way * reach * 0.34 + Vector((0, 0, rise * 0.68))
+        parts.append(tube(f"stalk{i}", [tuple(foot), tuple(knee), tuple(tip)], 6.5, stem, radii=[7.5, 5.5, 3.6], sides=8))
+        droop = -0.55 + 0.5 * share + rng.uniform(-0.12, 0.12)
+        spots.append((tip, way + Vector((rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), droop)), way * 0.45 + Vector((0, 0, 1)), rng.uniform(235, 320)))
+    parts.append(_split_leaves("leaves", spots, leaf))
+    stretch(parts, (-w / 2, -w / 2, 274), (w / 2, w / 2, h))
+
+
+@furniture(
+    id="plant-zz",
+    name="ZZ plant in a white pot",
+    category="Plants",
+    size=(560, 560, 720),
+    fits=["plant"],
+    note="Small enough for a cabinet or a corner.",
+)
+def plant_zz(item):
+    w, _, h = item.size
+    leaf, stem = slot("leaf", "leaf"), slot("stem", "leaf")
+    pot = [(0, 0), (82, 0), (92, 4), (98, 14), (106, 110), (108, 176), (105, 181), (100, 180), (98, 172), (97, 158), (0, 156)]
+    _pot("pot", pot, (0, 0, 0), slot("pot", "ceramic-white"), wobble=0, marks=0, gap=24)
+    lathe("soil", [(0, 170), (60, 168), (98, 162)], (0, 0, 0), slot("soil", "soil"), sides=28)
+    rng = random.Random(21)
+    parts, spots = [], []
+    shape = [(0, 0, 0), (0.2, 0.72, 0), (0.48, 1, 0.02), (0.78, 0.66, 0.06), (1, 0, 0.12)]
+    for i in range(13):
+        spin = i * 137.5 + rng.uniform(-15, 15)
+        lean = 8 + 34 * (i / 12) ** 0.8
+        way = Vector((math.cos(math.radians(spin)), math.sin(math.radians(spin)), 0))
+        points = [way * rng.uniform(8, 48) + Vector((0, 0, 160))]
+        heading = (way * math.sin(math.radians(lean * 0.5)) + Vector((0, 0, math.cos(math.radians(lean * 0.5))))).normalized()
+        long, steps = rng.uniform(400, 560) * (1 - 0.18 * i / 12), 11
+        for _ in range(steps):
+            # Stems bow outwards under their own weight.
+            heading = (heading + way * 0.055 * lean / 30 - Vector((0, 0, 0.02 * lean / 30))).normalized()
+            points.append(points[-1] + heading * long / steps)
+        parts.append(tube(f"stem{i}", [tuple(p) for p in points], 7, stem, radii=[8.5 - 0.55 * k for k in range(steps + 1)], sides=8))
+        aside = heading.cross(way if lean > 12 else Vector((way.y, -way.x, 0))).normalized()
+        for k in range(3, steps * 2 + 1):
+            t = k / 2
+            low = min(int(t), steps - 1)
+            at, grow = points[low].lerp(points[low + 1], t - low), (points[low + 1] - points[low]).normalized()
+            s = 1 if k % 2 else -1
+            size = rng.uniform(62, 82) * (1 - 0.35 * (t / steps) ** 4)
+            for side in (s, -s):
+                out = aside * side * 0.95 + grow * rng.uniform(0.5, 0.75)
+                spots.append((at + grow * (6 if side == s else -6), out, way * -0.3 + Vector((0, 0, 1)) + grow * 0.4, size, size * 0.46))
+        spots.append((points[-1], heading, (way.x, way.y, 1), 66, 28))
+    parts.append(_leaves("leaves", spots, leaf, shape))
+    stretch(parts, (-w / 2, -w / 2, 158), (w / 2, w / 2, h))
+
+
+@furniture(
+    id="plant-pilea",
+    name="Small round-leaved plant",
+    category="Plants",
+    size=(260, 260, 290),
+    fits=["decor", "plant"],
+    note="For a table, a counter or a shelf.",
+)
+def plant_pilea(item):
+    w, _, h = item.size
+    leaf, stem = slot("leaf", "leaf"), slot("stem", "leaf")
+    pot = [(0, 0), (44, 0), (49, 3), (52, 9), (59, 62), (61, 98), (59, 102), (55, 101), (54, 94), (53, 86), (0, 85)]
+    _pot("pot", pot, (0, 0, 0), slot("pot", "ceramic-stone"), wobble=0.5, marks=0.4, seed=5, gap=14)
+    lathe("soil", [(0, 95), (54, 90)], (0, 0, 0), slot("soil", "soil"), sides=24)
+    rng = random.Random(3)
+    parts, spots = [], []
+    shape = [(0, 0, 0), (0.08, 0.55, 0), (0.28, 0.92, 0.01), (0.52, 1, 0.03), (0.76, 0.82, 0.07), (0.93, 0.42, 0.12), (1, 0, 0.15)]
+    for i in range(30):
+        share = i / 29
+        spin = math.radians(i * 137.5)
+        way = Vector((math.cos(spin), math.sin(spin), 0))
+        foot = Vector((0, 0, 96 + 62 * share))
+        tip = foot + way * (92 - 62 * share + rng.uniform(-12, 12)) + Vector((0, 0, 6 + 74 * share + rng.uniform(-10, 14)))
+        knee = foot.lerp(tip, 0.5) + Vector((0, 0, 14))
+        parts.append(tube(f"stalk{i}", [tuple(foot), tuple(knee), tuple(tip)], 1.5, stem, sides=6))
+        size = rng.uniform(44, 66) * (1 - 0.25 * share)
+        spots.append((tip - way * size * 0.3, way + Vector((0, 0, -0.35 + 0.5 * share)), Vector((0, 0, 1)) + way * 0.5, size, size * 0.96))
+    parts.append(rod("trunk", (0, 0, 90), (0, 0, 166), slot("trunk", "bark"), 4, 3, sides=8, edge=0.5))
+    parts.append(_leaves("leaves", spots, leaf, shape))
+    stretch(parts, (-w / 2, -w / 2, 88), (w / 2, w / 2, h))
+
+
+@furniture(
+    id="plant-pothos-hanging",
+    name="Trailing pothos, hung from the ceiling",
+    category="Plants",
+    size=(480, 480, 1350),
+    fits=["hanging-plant"],
+    mount="ceiling",
+)
+def plant_pothos_hanging(item):
+    leaf, stem, cord = slot("leaf", "leaf"), slot("stem", "leaf"), slot("cord", "linen-oatmeal")
+    rim_z, r = -620, 118
+    pot = [(0, 0), (66, 0), (76, 4), (88, 16), (108, 70), (r, 130), (r + 1, 158), (r - 2, 163), (r - 7, 162), (r - 9, 152), (r - 10, 140), (0, 138)]
+    _pot("pot", pot, (0, 0, rim_z - 163), slot("pot", "ceramic-white"), wobble=0.6, marks=0.5, seed=9, gap=20)
+    lathe("soil", [(0, 149), (r - 9, 143)], (0, 0, rim_z - 163), slot("soil", "soil"), sides=28)
+    lathe("hook", [(0, 0), (22, 0), (22, -6), (8, -14), (0, -14)], (0, 0, 0), slot("hook", "brass"), sides=24)
+    for i in range(3):
+        a = math.radians(40 + 120 * i)
+        c, s = math.cos(a), math.sin(a)
+        line = [(0, 0, -12), (0, 0, -150), ((r + 3) * c, (r + 3) * s, rim_z - 6), ((r - 4) * c, (r - 4) * s, rim_z - 74), (70 * c, 70 * s, rim_z - 163), (0, 0, rim_z - 167)]
+        tube(f"cord{i}", line, 2.6, cord, sides=8, curved=False)
+    rng = random.Random(17)
+    spots = []
+    shape = [(0, 0, 0), (0.06, 0.6, -0.01), (0.22, 1, 0), (0.45, 0.94, 0.03), (0.72, 0.58, 0.09), (1, 0, 0.18)]
+    vines = [(620, 0.0), (560, 0.5), (470, 0.3), (520, 0.8), (380, 0.1), (300, 0.6), (430, 0.9), (240, 0.4), (330, 0.2), (180, 0.7), (210, 0.0), (140, 0.5)]
+    for i, (hang, sway) in enumerate(vines):
+        spin = math.radians(i * 137.5 + 20)
+        way = Vector((math.cos(spin), math.sin(spin), 0))
+        line = [way * 40 + Vector((0, 0, rim_z - 14)), way * (r - 12) + Vector((0, 0, rim_z + 26)), way * (r + 26) + Vector((0, 0, rim_z - 22))]
+        aside = Vector((-way.y, way.x, 0))
+        steps = max(3, round(hang / 48))
+        for k in range(1, steps + 1):
+            drift = 14 * math.sin(k * 0.8 + sway * 6)
+            line.append(way * (r + 30 + 10 * math.sin(k * 0.6 + sway * 4)) + aside * drift + Vector((0, 0, rim_z - 22 - hang * k / steps)))
+        tube(f"vine{i}", [tuple(p) for p in line], 2.2, stem, sides=6)
+        for k, (a, b) in enumerate(zip(line[1:], line[2:])):
+            for n in (0.2, 0.7):
+                at = a.lerp(b, n)
+                side = aside * (1 if (k * 2 + round(n)) % 2 else -1)
+                out = way * rng.uniform(0.25, 0.7) + side * rng.uniform(0.5, 1) + Vector((0, 0, rng.uniform(-0.9, -0.35)))
+                size = rng.uniform(62, 92) * (1 - 0.3 * k / len(line))
+                spots.append((at, out, way + Vector((0, 0, 0.8)), size, size * 0.78))
+    for i in range(20):
+        spin = math.radians(i * 137.5)
+        way = Vector((math.cos(spin), math.sin(spin), 0))
+        size = rng.uniform(72, 96)
+        spots.append((way * rng.uniform(25, 95) + Vector((0, 0, rim_z + rng.uniform(0, 70))), way + Vector((0, 0, rng.uniform(-0.1, 0.6))), Vector((0, 0, 1)) - way * 0.3, size, size * 0.8))
+    _leaves("leaves", spots, leaf, shape)
+    fit(item, most=0.3)
+
+
 # --- Tabletop decor --------------------------------------------------------------------------
 
 

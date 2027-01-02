@@ -350,3 +350,56 @@ def ceiling_disc(item):
         a = math.pi / 2 * i / 12
         glass.append((inner * math.sin(a) ** 0.8, -deep + 10 - (h - deep + 10) * math.cos(a) ** 0.75))
     lathe("diffuser", [*glass, (inner, -24), (0, -24)], (0, 0, 0), opal, sides=80)
+
+
+# --- Opal globes -----------------------------------------------------------------------------
+
+
+def _globe(name, at, radius, material):
+    points = [(radius * math.sin(math.pi * i / 24), -radius * math.cos(math.pi * i / 24)) for i in range(25)]
+    lathe(name, [(r if 0 < i < 24 else 0, z) for i, (r, z) in enumerate(points)], at, material, sides=48)
+
+
+@furniture(
+    id="pendant-globe-row",
+    name="Three globes on a wooden bar",
+    category="Lighting",
+    size=(1000, 150, 850),
+    fits=["pendant"],
+    mount="ceiling",
+    light=(0, 0, -775),
+    note="The globes are `bulb`, so they glow. The light is in the middle one.",
+)
+def pendant_globe_row(item):
+    w, _, h = item.size
+    wood, metal, opal = slot("bar", "oak-light"), slot("metal", "brass"), slot("bulb", "paper")
+    r = 75
+    bar = -h + 2 * r + 42
+    rod("bar", (-w / 2, 0, bar), (w / 2, 0, bar), wood, 13, sides=28, edge=4)
+    for i in (-1, 0, 1):
+        x = i * (w / 2 - r)
+        _globe(f"globe{i}", (x, 0, -h + r), r, opal)
+        lathe(f"cap{i}", [(0, 0), (27, 0), (27, 10), (12, 18), (9, 34), (0, 34)], (x, 0, -h + 2 * r - 5), metal, sides=32)
+    for s in (-1, 1):
+        rod(f"drop{s}", (s * 215, 0, bar), (s * 215, 0, -18), metal, 4, sides=14, edge=0.5)
+        rod(f"collar{s}", (s * 215 - 9, 0, bar), (s * 215 + 9, 0, bar), metal, 15.5, sides=28, edge=1.5)
+    box("plate", (520, 60, 22), (0, 0, -22), slot("plate", "lacquer-white"), radius=9)
+
+
+@furniture(
+    id="wall-light-globe",
+    name="Globe wall light",
+    category="Lighting",
+    size=(150, 190, 150),
+    fits=["wall-light"],
+    mount="wall",
+    light=(0, -115, 75),
+    note="The globe is `bulb`, so it glows around its light.",
+)
+def wall_light_globe(item):
+    w, d, h = item.size
+    r = w / 2
+    plate = [(0, 0), (57, 0), (60, 3), (60, 15), (56, 19), (0, 19)]
+    lathe("plate", plate, (0, 0, h / 2), slot("plate", "oak-light"), sides=64, rot=(90, 0, 0))
+    lathe("neck", [(0, 17), (30, 17), (30, 30), (26, 50), (0, 50)], (0, 0, h / 2), slot("metal", "brass"), sides=40, rot=(90, 0, 0))
+    _globe("globe", (0, -d + r, h / 2), r, slot("bulb", "paper"))
